@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: artframe
+      POSTGRES_PASSWORD: artframe_dev_password
+      POSTGRES_DB: artframe_db
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  emqx:
+    image: emqx/emqx:5.7
+    ports:
+      - "1883:1883"
+      - "8083:8083"
+      - "18083:18083"

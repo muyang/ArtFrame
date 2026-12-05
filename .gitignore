@@ -1,0 +1,11 @@
+.DS_Store
+.runtime/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/node_modules/
+**/.next/
+*.tsbuildinfo
+.env
+.env.local
+
