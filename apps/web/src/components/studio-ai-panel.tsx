@@ -3,7 +3,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslations} from 'next-intl';
 import {WandSparkles} from 'lucide-react';
-import {api, errorKey} from '@/lib/api';
+import {api, errorKey, mediaUrl} from '@/lib/api';
 import type {Layout} from '@/lib/studio';
 
 type Mode = 'generate' | 'style' | 'outpaint';
@@ -93,7 +93,7 @@ export default function StudioAI({source, layout, onApply}: {
     {error && <p className="form-error" role="alert">{t(t.has(error) ? error : 'requestError')}</p>}
     {!!queue?.jobs.length && <div className="studio-job-list" aria-label={t('studioAiJobs')}>
       {queue.jobs.map(job => <article key={job.id}>
-        {job.result_url && <img src={job.result_url} alt={t(`ai_mode_${job.mode}`)}/>}
+        {job.result_url && <img src={mediaUrl(job.result_url)} alt={t(`ai_mode_${job.mode}`)}/>}
         <div><strong>{t(`ai_mode_${job.mode}`)}</strong><p>{t(`ai_status_${job.status}`)}</p>
           {job.error && <p className="form-error">{t(t.has(job.error) ? job.error : 'requestError')}</p>}
         </div>

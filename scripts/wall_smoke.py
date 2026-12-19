@@ -11,6 +11,7 @@ import tempfile
 import time
 from urllib.parse import urlencode
 from urllib.request import Request,urlopen
+import smoke_session  # noqa: E402  (installs the cookie + CSRF opener)
 from PIL import Image
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -44,6 +45,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='wall-smoke-',dir=ROOT/'.runtime') as temp:
         runtime=Path(temp)
         try:
+            print(f"Signed in for smoke checks ({smoke_session.sign_in(API)})", flush=True)
             for i in range(2):
                 sn=f'WALL-QA-{os.getpid()}-{i}'
                 credentials=request(API+'/api/devices/register',{'device_sn':sn},headers={'X-Bootstrap-Token':os.getenv('ARTFRAME_BOOTSTRAP_TOKEN','artframe-local-demo')})

@@ -3,18 +3,10 @@ import io
 
 import pytest
 from PIL import Image
-from fastapi.testclient import TestClient
 from apps.api.app import main
+from conftest import TEST_DATABASE_URL, sign_up
 
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, 'DB_PATH', tmp_path / 'web.db')
-    monkeypatch.setattr(main, 'MEDIA_DIR', tmp_path / 'media')
-    main.CONNECTED.clear()
-    with TestClient(main.app) as client:
-        yield client
-    main.CONNECTED.clear()
 
 
 def photo(format='PNG', size=(128, 64)):
@@ -132,7 +124,7 @@ def test_batch_deployment_partial_results_and_version_snapshot(client):
     assert response.status_code==202
     rows=response.json()['results']
     assert len(rows)==3
-    assert rows[0]['status']=='queued' and rows[1]['error']=='device_not_bound' and rows[2]['error']=='device_not_found'
+    assert rows[0]['status']=='queued' and rows[1]['error']=='device_not_found' and rows[2]['error']=='device_not_found'
     assert client.post('/api/deployments',json={**fields,'playlist_version':99}).status_code==409
     commands=client.get('/api/commands').json()
     assert len(commands)==1
@@ -159,7 +151,8 @@ def test_initialization_is_idempotent_and_preserves_devices(client):
     assert len(client.get('/api/artworks').json())==7
 
 
-def test_legacy_artwork_schema_migrates_without_overwriting_content(client, tmp_path, monkeypatch):
+@pytest.mark.skipif(bool(TEST_DATABASE_URL), reason='upgrades a legacy SQLite file')
+def test_legacy_artwork_schema_migrates_without_overwriting_content(anon, tmp_path, monkeypatch):
     import sqlite3
     legacy=tmp_path/'legacy.db'
     with sqlite3.connect(legacy) as conn:
@@ -169,7 +162,8 @@ def test_legacy_artwork_schema_migrates_without_overwriting_content(client, tmp_
         conn.execute("INSERT INTO artworks(id,title_zh,title_en,category,image_url,color) VALUES('art_01','Legacy','Legacy','avant_garde','/media/art_01.svg','#ffffff')")
     monkeypatch.setattr(main,'DB_PATH',legacy)
     main.initialize()
-    rows=client.get('/api/artworks').json()
+    sign_up(anon)
+    rows=anon.get('/api/artworks').json()
     assert len(rows)==7
     art=next(row for row in rows if row['id']=='art_01')
     assert art['title_en']=='Legacy' and art['version']==1 and art['source']=='demo'

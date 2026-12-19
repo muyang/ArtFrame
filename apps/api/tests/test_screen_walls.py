@@ -4,19 +4,11 @@ import struct
 from contextlib import ExitStack
 
 import pytest
-from fastapi.testclient import TestClient
 from PIL import Image
 from apps.api.app import main
 from apps.api.app.video import inspect_mp4
 
 
-@pytest.fixture
-def client(tmp_path,monkeypatch):
-    monkeypatch.setattr(main,'DB_PATH',tmp_path/'walls.db')
-    monkeypatch.setattr(main,'MEDIA_DIR',tmp_path/'media')
-    main.CONNECTED.clear()
-    with TestClient(main.app) as client:yield client
-    main.CONNECTED.clear()
 
 
 def devices(client,count=2):
@@ -158,7 +150,7 @@ def test_panorama_tiles_keep_order_and_skip_bezel_region(client):
     s=scene(client,g,mode='span',assignments=[],source_artwork_id=art['id'])
     result=deploy(client,s);assert result.status_code==202,result.text
     with main.db() as conn:
-        rows=conn.execute('SELECT payload FROM commands WHERE wall_deployment_id=? ORDER BY rowid',(result.json()['id'],)).fetchall()
+        rows=sorted(conn.execute('SELECT payload FROM commands WHERE wall_deployment_id=?',(result.json()['id'],)).fetchall(),key=lambda r:json.loads(r['payload'])['position'])
     colors=[]
     for row in rows:
         payload=json.loads(row['payload']);assert payload['matte_style']=='none'
@@ -254,7 +246,7 @@ def test_two_dimensional_tiles_follow_row_major_device_positions(client):
     art=upload(client,image);s=scene(client,g,mode='span',assignments=[],source_artwork_id=art['id'])
     dep=deploy(client,s).json()
     with main.db() as conn:
-        rows=conn.execute('SELECT device_id,payload FROM commands WHERE wall_deployment_id=? ORDER BY rowid',(dep['id'],)).fetchall()
+        rows=sorted(conn.execute('SELECT device_id,payload FROM commands WHERE wall_deployment_id=?',(dep['id'],)).fetchall(),key=lambda r:json.loads(r['payload'])['position'])
     colors=[]
     for index,row in enumerate(rows):
         payload=json.loads(row['payload']);assert payload['position']==index and row['device_id']==creds[index]['device_id']

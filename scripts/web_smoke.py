@@ -11,6 +11,7 @@ import tempfile
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+import smoke_session  # noqa: E402  (installs the cookie + CSRF opener)
 
 from PIL import Image
 
@@ -46,6 +47,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='web-smoke-',dir=ROOT/'.runtime') as tmp:
         temp=Path(tmp);log=(temp/'agent.log').open('w')
         try:
+            print(f"Signed in for smoke checks ({smoke_session.sign_in(API)})", flush=True)
             for locale in ('zh','en'):
                 assert b'ArtFrame' in request(f'{WEB}/{locale}')
             image=Image.new('RGB',(320,240),'#77aa99');output=io.BytesIO();image.save(output,'PNG')

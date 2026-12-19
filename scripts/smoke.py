@@ -10,6 +10,7 @@ import tempfile
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+import smoke_session  # noqa: E402  (installs the cookie + CSRF opener)
 
 ROOT = Path(__file__).resolve().parents[1]
 API = 'http://127.0.0.1:8000'
@@ -45,6 +46,7 @@ def main():
         runtime = Path(temp)
         log = (runtime/'agent.log').open('w')
         try:
+            print(f"Signed in for smoke checks ({smoke_session.sign_in(API)})", flush=True)
             assert request(API+'/api/health')['status']=='ok'
             for locale, text in [('zh', '\u8ba9\u4f5c\u54c1'), ('en','Make room for art.')]:
                 html = request(f'http://127.0.0.1:3000/{locale}').decode()

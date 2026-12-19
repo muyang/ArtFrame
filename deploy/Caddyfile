@@ -1,0 +1,57 @@
+# Public entry points. Caddy obtains and renews HTTPS certificates for all three names.
+#   ARTFRAME_DOMAIN          buyer website (Next.js, ARTFRAME_SITE=store): home, frames, ordering, My frames
+#   ARTFRAME_CONSOLE_DOMAIN  content console (same image, ARTFRAME_SITE=console): artists, website admin, operations
+#   ARTFRAME_API_DOMAIN      versioned API (/api/v1), device WebSockets (/ws) and media, for browsers and frames
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+{$ARTFRAME_DOMAIN} {
+	import common
+
+	# Frames installed against a v0.4 single-domain setup keep using this name. Uncomment until they are
+	# reinstalled with ARTFRAME_API=https://<api domain> (see docs/deployment.md, "Upgrading from v0.4").
+	# @legacy path /api/* /ws/* /uploads/* /tiles/*
+	# handle @legacy {
+	# 	reverse_proxy api:8000 {
+	# 		header_up X-Forwarded-For {remote_host}
+	# 	}
+	# }
+
+	reverse_proxy web:3000
+}
+
+{$ARTFRAME_CONSOLE_DOMAIN} {
+	import common
+	# Not for search engines (the pages also say noindex).
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy console:3000
+}
+
+{$ARTFRAME_API_DOMAIN} {
+	import common
+
+	# Metrics stay on the internal network (scrape api:8000/metrics with the bearer token).
+	handle /metrics {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy api:8000 {
+			# Exactly one proxy hop in front of the API: ARTFRAME_TRUSTED_PROXY_HOPS=1.
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+}

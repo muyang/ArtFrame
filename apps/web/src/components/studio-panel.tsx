@@ -3,7 +3,8 @@
 import {useCallback, useEffect, useReducer, useRef, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {Download, FolderOpen, ImagePlus, Plus, Redo2, RotateCcw, Save, Send, Undo2} from 'lucide-react';
-import {api, ApiError, type Artwork, categories, type Device, errorKey, uploadArtwork} from '@/lib/api';
+import {api, apiFetch, ApiError, type Artwork, type Device, errorKey, mediaCrossOrigin, mediaUrl, uploadArtwork, CSRF_HEADERS} from '@/lib/api';
+import {CategoryOptions} from '@/lib/categories';
 import {appearance, type Design, type Layout, newDesign, type Project, renderDesign, studioSizes} from '@/lib/studio';
 import StudioAI from './studio-ai-panel';
 
@@ -73,9 +74,11 @@ export default function StudioPanel({artworks: allArtworks, devices, initialArtw
     setLoadError(false);
     if (!source) {setBitmap(null); return;}
     const image = new Image();
+    const crossOrigin = mediaCrossOrigin();
+    if (crossOrigin && !source.startsWith('blob:') && !source.startsWith('data:')) image.crossOrigin = crossOrigin;
     image.onload = () => {if (active) setBitmap({source, image});};
     image.onerror = () => {if (active) setLoadError(true);};
-    image.src = source;
+    image.src = mediaUrl(source) || source;
     return () => {active = false;};
   }, [design.source]);
   useEffect(() => {
@@ -135,7 +138,7 @@ export default function StudioPanel({artworks: allArtworks, devices, initialArtw
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/studio/media', {method: 'POST', headers: {'Content-Type': file.type}, body: file});
+      const response = await apiFetch('/api/studio/media', {method: 'POST', headers: {'Content-Type': file.type, ...CSRF_HEADERS}, body: file});
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'requestError');
       change({source: result.url});
@@ -246,7 +249,7 @@ export default function StudioPanel({artworks: allArtworks, devices, initialArtw
         </div>
         <StudioAI source={design.source} layout={design.layout} onApply={(source, layout) => {setConfirmed(false); change({source, layout});}}/>
         <div className="control-section field-grid"><h3>{t('saveCreation')}</h3>
-          <label>{t('filter')}<select value={design.category} onChange={e => change({category: e.target.value})}>{categories.slice(1).map(category => <option key={category} value={category}>{t(category)}</option>)}</select></label>
+          <label>{t('filter')}<select value={design.category} onChange={e => change({category: e.target.value})}><CategoryOptions keep={design.category}/></select></label>
           <label className="checkbox-label"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/><span>{t('rightsConfirmation')}</span></label>
           <button className="button" disabled={busy || !ready || !confirmed || !name.trim()} onClick={() => void publish(false)}><Save size={16}/>{t('saveToLibrary')}</button>
           <label>{t('selectFrame')}<select value={target} onChange={e => setTarget(e.target.value)}><option value="">{t('chooseFrame')}</option>

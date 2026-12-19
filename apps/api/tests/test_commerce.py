@@ -2,18 +2,10 @@ import json
 import time
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
-import pytest
 
 from apps.api.app import commerce, main
 
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, 'DB_PATH', tmp_path / 'commerce.db')
-    monkeypatch.setattr(main, 'MEDIA_DIR', tmp_path / 'media')
-    with TestClient(main.app) as test:
-        yield test
 
 
 def order(client, kind, product, buyer='workspace', **fields):

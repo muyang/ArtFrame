@@ -11,14 +11,11 @@ import pytest
 from apps.api.app import main, studio, studio_ai
 
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, 'DB_PATH', tmp_path / 'studio.db')
-    monkeypatch.setattr(main, 'MEDIA_DIR', tmp_path / 'media')
+@pytest.fixture(autouse=True)
+def no_ai_keys(monkeypatch):
     monkeypatch.delenv('ARTFRAME_OPENAI_API_KEY', raising=False)
     monkeypatch.delenv('OPENAI_API_KEY', raising=False)
-    with TestClient(main.app) as client:
-        yield client
+
 
 
 def photo():
@@ -41,7 +38,7 @@ def test_local_photo_and_layers_survive_reload_and_prevent_stale_updates(client)
     assert client.get(source).headers['content-type'] == 'image/jpeg'
     invalid = client.post('/api/studio/projects', json={'name': 'Invalid', 'document': {'source': 'https://example.com/a.jpg'}})
     assert invalid.json()['detail'] == 'studioSourceMissing'
-    with TestClient(main.app) as restarted:
+    with TestClient(main.app, cookies=client.cookies) as restarted:
         assert restarted.get('/api/studio/projects').json()[0]['document']['source'] == source
         assert restarted.get(source).status_code == 200
 
@@ -93,7 +90,7 @@ def test_cancelled_and_interrupted_jobs_are_not_sent_to_provider(client, monkeyp
     interrupted = client.post('/api/studio/ai/jobs', json={**payload, 'request_key': str(uuid4())}).json()
     with main.db() as conn:
         conn.execute("UPDATE studio_jobs SET status='running' WHERE id=?", (interrupted['id'],))
-    with TestClient(main.app) as restarted:
+    with TestClient(main.app, cookies=client.cookies) as restarted:
         jobs = {job['id']: job for job in restarted.get('/api/studio/ai/jobs').json()['jobs']}
         assert jobs[interrupted['id']]['error'] == 'aiInterrupted'
         assert jobs[cancelled['id']]['status'] == 'cancelled'

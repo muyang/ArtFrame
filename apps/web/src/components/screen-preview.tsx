@@ -3,7 +3,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {Monitor} from 'lucide-react';
-import {api, Artwork, ScreenGroup} from '@/lib/api';
+import {api, Artwork, mediaUrl, ScreenGroup} from '@/lib/api';
 
 type Playback = {
   command_id: string;
@@ -38,7 +38,7 @@ function VideoPreview({artwork, position, fit}: {artwork: Artwork; position: num
       if (Math.min(drift, Math.abs(video.duration - drift)) > 1) video.currentTime = expected;
     }
   }, [position]);
-  return <video ref={ref} src={artwork.image_url} muted autoPlay playsInline loop style={{objectFit: fit}}
+  return <video ref={ref} src={mediaUrl(artwork.image_url)} muted autoPlay playsInline loop style={{objectFit: fit}}
     onLoadedMetadata={event => {const video = event.currentTarget; if (video.duration > 0) video.currentTime = position % video.duration;}}/>;
 }
 
@@ -53,7 +53,7 @@ function ScreenPicture({screen, time}: {screen?: Screen; time: number}) {
   return <div className={`screen-monitor-picture ${playback.matte_style}`}>
     {artwork.media_type === 'video'
       ? <VideoPreview key={`${playback.command_id}:${artwork.id}`} artwork={artwork} position={position} fit={playback.fit}/>
-      : <img src={artwork.image_url} alt={title} style={{objectFit: playback.fit}}/>}
+      : <img src={mediaUrl(artwork.image_url)} alt={title} style={{objectFit: playback.fit}}/>}
   </div>;
 }
 

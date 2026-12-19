@@ -5,14 +5,6 @@ from starlette.websockets import WebSocketDisconnect
 from apps.api.app import main
 
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(main, 'DB_PATH', tmp_path / 'test.db')
-    monkeypatch.setattr(main, 'MEDIA_DIR', tmp_path / 'media')
-    main.CONNECTED.clear()
-    with TestClient(main.app) as client:
-        yield client
-    main.CONNECTED.clear()
 
 
 def register(client, sn='TEST-001'):
@@ -38,12 +30,11 @@ def test_registration_authentication_and_no_secret_disclosure(client):
     assert client.post('/api/devices/register', json={'device_sn': 'TEST-001'}).status_code == 401
     creds = register(client)
     assert client.post('/api/devices/register', headers={'X-Bootstrap-Token': main.BOOTSTRAP_TOKEN}, json={'device_sn': 'TEST-001'}).status_code == 409
-    device = client.get('/api/devices').json()[0]
-    assert not device['is_online']
-    assert not {'pair_code', 'token_hash', 'pair_hash', 'device_token'} & device.keys()
+    assert client.get('/api/devices').json() == []  # unpaired frames belong to no workspace yet
     with pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect('/ws/device/TEST-001'):
-            pass
+        with client.websocket_connect('/ws/device/TEST-001') as ws:  # no header: first message must authenticate
+            ws.send_json({'type': 'heartbeat'})
+            ws.receive_json()
     assert client.post('/api/devices/TEST-001/pairing').status_code == 401
     assert len(creds['device_token']) > 30
 
@@ -58,13 +49,16 @@ def test_pair_expiry_one_time_and_validation(client):
     renewed = client.post('/api/devices/TEST-001/pairing', headers={'Authorization': 'Bearer ' + creds['device_token']}, json={}).json()
     creds['pair_code'] = renewed['pair_code']
     bind(client, creds)
+    device = client.get('/api/devices').json()[0]
+    assert not device['is_online']
+    assert not {'pair_code', 'token_hash', 'pair_hash', 'device_token', 'workspace_id'} & device.keys()
     assert client.post('/api/devices/pair', json={'pair_code': creds['pair_code'], 'device_name': 'Again'}).status_code == 404
 
 
 def test_push_rejects_unknown_or_unbound_devices_and_artworks(client):
     assert push(client).status_code == 404
     creds = register(client)
-    assert push(client).status_code == 409
+    assert push(client).status_code == 404  # unbound frames are invisible to every workspace
     bind(client, creds)
     assert push(client, artwork='missing').status_code == 404
     assert client.get('/api/commands').json() == []
@@ -154,7 +148,7 @@ def test_playlist_validation_and_metering_deduplication(client):
 def test_database_survives_application_restart(client):
     creds = register(client); bind(client, creds); push(client)
     # Same file, a fresh application lifecycle; no in-memory fixture state.
-    with TestClient(main.app) as restarted:
+    with TestClient(main.app, cookies=client.cookies) as restarted:
         assert restarted.get('/api/devices').json()[0]['is_bound']
         assert restarted.get('/api/commands').json()[0]['status'] == 'queued'
 

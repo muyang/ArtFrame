@@ -11,56 +11,20 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from PIL import Image
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.websockets import WebSocketDisconnect
 
+from . import curation, membership
 from . import main as core
+from .auth import Ctx, admin, editor, record, viewer
 
-router = APIRouter(prefix='/api', tags=['Screen groups'])
+router = APIRouter(tags=['Screen groups'])
 PENDING = ('queued', 'sent', 'prepared')
 DEMO_MEDIA = Path(__file__).resolve().parents[1] / 'media'
 SVG_NS = 'http://www.w3.org/2000/svg'
-
-
-def initialize_walls(conn):
-    for table, name, definition in [
-        ('devices','capabilities',"TEXT NOT NULL DEFAULT '[]'"),
-        ('commands','wall_deployment_id','TEXT'),
-    ]:
-        if name not in {r['name'] for r in conn.execute(f'PRAGMA table_info({table})')}:
-            conn.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
-    conn.executescript('''
-    CREATE TABLE IF NOT EXISTS screen_groups (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, rows INTEGER NOT NULL, columns INTEGER NOT NULL,
-      cell_width INTEGER NOT NULL, cell_height INTEGER NOT NULL, gap_x INTEGER NOT NULL DEFAULT 0,
-      gap_y INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1,
-      created_at REAL NOT NULL, updated_at REAL NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS screen_group_slots (
-      group_id TEXT NOT NULL REFERENCES screen_groups(id) ON DELETE CASCADE,
-      position INTEGER NOT NULL, device_id TEXT NOT NULL REFERENCES devices(id),
-      PRIMARY KEY(group_id,position), UNIQUE(group_id,device_id)
-    );
-    CREATE TABLE IF NOT EXISTS screen_scenes (
-      id TEXT PRIMARY KEY, group_id TEXT NOT NULL REFERENCES screen_groups(id),
-      name TEXT NOT NULL, mode TEXT NOT NULL, group_version INTEGER NOT NULL,
-      config TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
-      created_at REAL NOT NULL, updated_at REAL NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS wall_deployments (
-      id TEXT PRIMARY KEY, scene_id TEXT REFERENCES screen_scenes(id) ON DELETE SET NULL,
-      snapshot TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'preparing',
-      activate_at REAL, created_at REAL NOT NULL, error TEXT
-    );
-    CREATE TABLE IF NOT EXISTS wall_tiles (
-      deployment_id TEXT NOT NULL REFERENCES wall_deployments(id), position INTEGER NOT NULL,
-      file_name TEXT NOT NULL, PRIMARY KEY(deployment_id,position)
-    );
-    CREATE INDEX IF NOT EXISTS wall_commands ON commands(wall_deployment_id);
-    ''')
 
 
 class ScreenGroupRequest(BaseModel):
@@ -112,8 +76,8 @@ def group_dict(conn,row):
     return {**dict(row),'device_ids':[r['device_id'] for r in conn.execute('SELECT device_id FROM screen_group_slots WHERE group_id=? ORDER BY position',(row['id'],))]}
 
 
-def get_group(conn,group_id):
-    row=conn.execute('SELECT * FROM screen_groups WHERE id=?',(group_id,)).fetchone()
+def get_group(conn,workspace_id,group_id):
+    row=conn.execute('SELECT * FROM screen_groups WHERE id=? AND workspace_id=?',(group_id,workspace_id)).fetchone()
     if not row:
         raise HTTPException(404,'screen_group_not_found')
     return group_dict(conn,row)
@@ -125,7 +89,7 @@ def scene_dict(row):
     return result
 
 
-def validate_group(conn,req):
+def validate_group(conn,workspace_id,req):
     if not req.name.strip():
         raise HTTPException(422,'screen_group_name_required')
     if len(req.device_ids)!=req.rows*req.columns or len(set(req.device_ids))!=len(req.device_ids):
@@ -133,57 +97,60 @@ def validate_group(conn,req):
     if req.cell_width*req.cell_height>3840*2160:
         raise HTTPException(422,'screen_resolution_invalid')
     for device_id in req.device_ids:
-        if not conn.execute('SELECT id FROM devices WHERE id=? AND is_bound=1',(device_id,)).fetchone():
+        if not core.workspace_device(conn,workspace_id,device_id):
             raise HTTPException(422,'bound_device_not_found')
 
 
 @router.get('/screen-groups')
-def list_groups():
+def list_groups(ctx:Ctx=Depends(viewer)):
     with core.db() as conn:
-        return [group_dict(conn,r) for r in conn.execute('SELECT * FROM screen_groups ORDER BY updated_at DESC').fetchall()]
+        return [group_dict(conn,r) for r in conn.execute('SELECT * FROM screen_groups WHERE workspace_id=? ORDER BY updated_at DESC',(ctx.workspace_id,)).fetchall()]
 
 
 @router.post('/screen-groups',status_code=201)
-def create_group(req:ScreenGroupRequest):
+def create_group(req:ScreenGroupRequest,ctx:Ctx=Depends(admin)):
     group_id,now='sg_'+secrets.token_hex(16),time.time()
     with core.db() as conn:
-        validate_group(conn,req)
-        conn.execute('INSERT INTO screen_groups(id,name,rows,columns,cell_width,cell_height,gap_x,gap_y,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                     (group_id,req.name.strip(),req.rows,req.columns,req.cell_width,req.cell_height,req.gap_x,req.gap_y,now,now))
-        conn.executemany('INSERT INTO screen_group_slots VALUES(?,?,?)',[(group_id,i,d) for i,d in enumerate(req.device_ids)])
-        return get_group(conn,group_id)
+        validate_group(conn,ctx.workspace_id,req)
+        conn.execute('INSERT INTO screen_groups(id,name,rows,columns,cell_width,cell_height,gap_x,gap_y,created_at,updated_at,workspace_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                     (group_id,req.name.strip(),req.rows,req.columns,req.cell_width,req.cell_height,req.gap_x,req.gap_y,now,now,ctx.workspace_id))
+        conn.executemany('INSERT INTO screen_group_slots(group_id,position,device_id) VALUES(?,?,?)',[(group_id,i,d) for i,d in enumerate(req.device_ids)])
+        record(ctx,'screen_group.created',group_id,conn=conn)
+        return get_group(conn,ctx.workspace_id,group_id)
 
 
 @router.put('/screen-groups/{group_id}')
-def edit_group(group_id:str,req:ScreenGroupUpdateRequest):
+def edit_group(group_id:str,req:ScreenGroupUpdateRequest,ctx:Ctx=Depends(admin)):
     with core.db() as conn:
-        get_group(conn,group_id)
-        validate_group(conn,req)
+        get_group(conn,ctx.workspace_id,group_id)
+        validate_group(conn,ctx.workspace_id,req)
         result=conn.execute('UPDATE screen_groups SET name=?,rows=?,columns=?,cell_width=?,cell_height=?,gap_x=?,gap_y=?,version=version+1,updated_at=? WHERE id=? AND version=?',
                            (req.name.strip(),req.rows,req.columns,req.cell_width,req.cell_height,req.gap_x,req.gap_y,time.time(),group_id,req.version))
         if not result.rowcount:
             raise HTTPException(409,'update_conflict')
         conn.execute('DELETE FROM screen_group_slots WHERE group_id=?',(group_id,))
-        conn.executemany('INSERT INTO screen_group_slots VALUES(?,?,?)',[(group_id,i,d) for i,d in enumerate(req.device_ids)])
-        return get_group(conn,group_id)
+        conn.executemany('INSERT INTO screen_group_slots(group_id,position,device_id) VALUES(?,?,?)',[(group_id,i,d) for i,d in enumerate(req.device_ids)])
+        record(ctx,'screen_group.updated',group_id,conn=conn)
+        return get_group(conn,ctx.workspace_id,group_id)
 
 
 @router.delete('/screen-groups/{group_id}')
-def delete_group(group_id:str,version:int=Query(ge=1)):
+def delete_group(group_id:str,version:int=Query(ge=1),ctx:Ctx=Depends(admin)):
     with core.db() as conn:
-        group=get_group(conn,group_id)
+        group=get_group(conn,ctx.workspace_id,group_id)
         if group['version']!=version:
             raise HTTPException(409,'update_conflict')
         if conn.execute('SELECT id FROM screen_scenes WHERE group_id=? LIMIT 1',(group_id,)).fetchone():
             raise HTTPException(409,'screen_group_in_use')
         conn.execute('DELETE FROM screen_groups WHERE id=?',(group_id,))
+        record(ctx,'screen_group.deleted',group_id,conn=conn)
     return {'status':'deleted'}
 
 
-def validate_scene(conn,req):
+def validate_scene(conn,workspace_id,req):
     if not req.name.strip():
         raise HTTPException(422,'scene_name_required')
-    group=get_group(conn,req.group_id)
+    group=get_group(conn,workspace_id,req.group_id)
     if group['version']!=req.group_version:
         raise HTTPException(409,'screen_layout_changed')
     if req.mode=='mapped':
@@ -195,7 +162,7 @@ def validate_scene(conn,req):
         if not req.source_artwork_id:
             raise HTTPException(422,'span_image_required')
     for wid in ids:
-        artwork=conn.execute('SELECT * FROM artworks WHERE id=?',(wid,)).fetchone()
+        artwork=core.visible_artwork(conn,workspace_id,wid)
         if not artwork:
             raise HTTPException(404,'artwork_not_found')
         if req.mode == 'span' and not can_span(artwork):
@@ -208,28 +175,28 @@ def can_span(artwork):
 
 
 @router.get('/screen-scenes')
-def list_scenes():
+def list_scenes(ctx:Ctx=Depends(viewer)):
     with core.db() as conn:
-        return [scene_dict(r) for r in conn.execute('SELECT * FROM screen_scenes ORDER BY updated_at DESC').fetchall()]
+        return [scene_dict(r) for r in conn.execute('SELECT * FROM screen_scenes WHERE workspace_id=? ORDER BY updated_at DESC',(ctx.workspace_id,)).fetchall()]
 
 
 @router.post('/screen-scenes',status_code=201)
-def create_scene(req:SceneRequest):
+def create_scene(req:SceneRequest,ctx:Ctx=Depends(editor)):
     now,scene_id=time.time(),'sc_'+secrets.token_hex(16)
     with core.db() as conn:
-        validate_scene(conn,req)
+        validate_scene(conn,ctx.workspace_id,req)
         config=req.model_dump(exclude={'name','group_id','group_version','mode','version'})
-        conn.execute('INSERT INTO screen_scenes(id,group_id,name,mode,group_version,config,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',
-                     (scene_id,req.group_id,req.name.strip(),req.mode,req.group_version,json.dumps(config),now,now))
+        conn.execute('INSERT INTO screen_scenes(id,group_id,name,mode,group_version,config,created_at,updated_at,workspace_id) VALUES(?,?,?,?,?,?,?,?,?)',
+                     (scene_id,req.group_id,req.name.strip(),req.mode,req.group_version,json.dumps(config),now,now,ctx.workspace_id))
         return scene_dict(conn.execute('SELECT * FROM screen_scenes WHERE id=?',(scene_id,)).fetchone())
 
 
 @router.put('/screen-scenes/{scene_id}')
-def edit_scene(scene_id:str,req:SceneRequest):
+def edit_scene(scene_id:str,req:SceneRequest,ctx:Ctx=Depends(editor)):
     with core.db() as conn:
-        if not conn.execute('SELECT id FROM screen_scenes WHERE id=?',(scene_id,)).fetchone():
+        if not conn.execute('SELECT id FROM screen_scenes WHERE id=? AND workspace_id=?',(scene_id,ctx.workspace_id)).fetchone():
             raise HTTPException(404,'screen_scene_not_found')
-        validate_scene(conn,req)
+        validate_scene(conn,ctx.workspace_id,req)
         config=req.model_dump(exclude={'name','group_id','group_version','mode','version'})
         result=conn.execute('UPDATE screen_scenes SET group_id=?,name=?,mode=?,group_version=?,config=?,version=version+1,updated_at=? WHERE id=? AND version=?',
                            (req.group_id,req.name.strip(),req.mode,req.group_version,json.dumps(config),time.time(),scene_id,req.version))
@@ -239,9 +206,9 @@ def edit_scene(scene_id:str,req:SceneRequest):
 
 
 @router.delete('/screen-scenes/{scene_id}')
-def delete_scene(scene_id:str,version:int=Query(ge=1)):
+def delete_scene(scene_id:str,version:int=Query(ge=1),ctx:Ctx=Depends(editor)):
     with core.db() as conn:
-        row=conn.execute('SELECT version FROM screen_scenes WHERE id=?',(scene_id,)).fetchone()
+        row=conn.execute('SELECT version FROM screen_scenes WHERE id=? AND workspace_id=?',(scene_id,ctx.workspace_id)).fetchone()
         if not row:
             raise HTTPException(404,'screen_scene_not_found')
         if row['version']!=version:
@@ -287,7 +254,7 @@ def make_tiles(group,source,fit):
             path=core.MEDIA_DIR/filename
             path.write_bytes(data)
             url_prefix = '/uploads/' if image is not None else '/tiles/'
-            result.append((filename,{**source,'image_url':url_prefix+filename,'width':cw,'height':ch,'checksum':hashlib.sha256(data).hexdigest()}))
+            result.append((filename,{**{k:v for k,v in source.items() if k!='workspace_id'},'image_url':url_prefix+filename,'width':cw,'height':ch,'checksum':hashlib.sha256(data).hexdigest()}))
         return result
     except Exception:
         for filename,_ in result:
@@ -322,25 +289,26 @@ async def send_cancellations(deployment_ids):
 
 
 @router.post('/screen-scenes/{scene_id}/deploy',status_code=202)
-async def deploy_scene(scene_id:str,req:WallDeployRequest):
+async def deploy_scene(scene_id:str,req:WallDeployRequest,ctx:Ctx=Depends(editor)):
     with core.db() as conn:
-        row=conn.execute('SELECT * FROM screen_scenes WHERE id=?',(scene_id,)).fetchone()
+        row=conn.execute('SELECT * FROM screen_scenes WHERE id=? AND workspace_id=?',(scene_id,ctx.workspace_id)).fetchone()
         if not row:
             raise HTTPException(404,'screen_scene_not_found')
         scene=scene_dict(row)
         if scene['version']!=req.scene_version:
             raise HTTPException(409,'update_conflict')
-        group=validate_scene(conn,SceneRequest(**scene))
-    return await deploy_layout(scene, group, req.require_all_online, scene_id)
+        group=validate_scene(conn,ctx.workspace_id,SceneRequest(**scene))
+    record(ctx,'screen_scene.deployed',scene_id)
+    return await deploy_layout(ctx.workspace_id, scene, group, req.require_all_online, scene_id)
 
 
 @router.post('/screen-groups/{group_id}/push', status_code=202)
-async def push_to_group(group_id: str, req: GroupPushRequest):
+async def push_to_group(group_id: str, req: GroupPushRequest, ctx: Ctx = Depends(editor)):
     with core.db() as conn:
-        group = get_group(conn, group_id)
+        group = get_group(conn, ctx.workspace_id, group_id)
         if group['version'] != req.group_version:
             raise HTTPException(409, 'screen_layout_changed')
-        artwork = conn.execute('SELECT title_zh, title_en FROM artworks WHERE id=?', (req.artwork_ids[0],)).fetchone()
+        artwork = core.visible_artwork(conn, ctx.workspace_id, req.artwork_ids[0])
         if not artwork:
             raise HTTPException(404, 'artwork_not_found')
     scene = {
@@ -349,27 +317,30 @@ async def push_to_group(group_id: str, req: GroupPushRequest):
         'source_artwork_id': req.artwork_ids[0], 'source_artwork_ids': req.artwork_ids,
         'fit': req.fit, 'interval_seconds': req.interval_seconds, 'matte_style': 'none',
     }
-    return await deploy_layout(scene, group, require_all_online=False)
+    record(ctx, 'screen_group.pushed', group_id, {'artworks': len(req.artwork_ids)})
+    return await deploy_layout(ctx.workspace_id, scene, group, require_all_online=False)
 
 
-async def deploy_layout(scene, group, require_all_online, scene_id=None):
+async def deploy_layout(workspace_id, scene, group, require_all_online, scene_id=None):
     span = scene['mode'] == 'span'
     source_ids = scene.get('source_artwork_ids') or [scene.get('source_artwork_id')]
     assignments = {item['position']: item['artwork_ids'] for item in scene.get('assignments', [])}
     artwork_ids = source_ids if span else [artwork_id for queue in assignments.values() for artwork_id in queue]
     with core.db() as conn:
-        assets = {}
+        assets, sources = {}, []
         for artwork_id in dict.fromkeys(artwork_ids):
-            artwork = conn.execute('SELECT * FROM artworks WHERE id=?', (artwork_id,)).fetchone()
+            artwork = core.visible_artwork(conn, workspace_id, artwork_id)
             if not artwork:
                 raise HTTPException(404, 'artwork_not_found')
             if artwork['rights'] == 'sandbox_commerce':
                 raise HTTPException(409, 'billingSingleScreen')
             if span and not can_span(artwork):
                 raise HTTPException(422, 'span_raster_required')
-            assets[artwork_id] = dict(artwork)
+            assets[artwork_id] = {k: v for k, v in dict(artwork).items() if k != 'workspace_id'}
+            sources.append(artwork)
+        membership.require(conn, workspace_id, sources)
         for position,device_id in enumerate(group['device_ids']):
-            device=conn.execute('SELECT * FROM devices WHERE id=? AND is_bound=1',(device_id,)).fetchone()
+            device=core.workspace_device(conn,workspace_id,device_id)
             if not device:
                 raise HTTPException(409,'bound_device_not_found')
             caps=json.loads(device['capabilities'])
@@ -389,25 +360,26 @@ async def deploy_layout(scene, group, require_all_online, scene_id=None):
             for artwork_id in source_ids:
                 tiles.extend(await run_in_threadpool(make_tiles, group, assets[artwork_id], scene['fit']))
         with core.db() as conn:
-            conn.execute('BEGIN IMMEDIATE')
-            fresh=get_group(conn,group['id'])
+            conn.begin_immediate()
+            fresh=get_group(conn,workspace_id,group['id'])
             if fresh['version'] != group['version']:
                 raise HTTPException(409,'update_conflict')
             if scene_id:
-                current=conn.execute('SELECT version FROM screen_scenes WHERE id=?',(scene_id,)).fetchone()
+                current=conn.execute('SELECT version FROM screen_scenes WHERE id=? AND workspace_id=?',(scene_id,workspace_id)).fetchone()
                 if not current or current['version']!=scene['version']:
                     raise HTTPException(409,'update_conflict')
             cancelled=cancel_pending_for_devices(conn,group['device_ids'])
-            conn.execute('INSERT INTO wall_deployments(id,scene_id,snapshot,created_at) VALUES(?,?,?,?)',(deployment_id,scene_id,json.dumps({'scene':scene,'group':group}),now))
-            conn.executemany('INSERT INTO wall_tiles VALUES(?,?,?)', ((deployment_id,index,filename) for index,(filename,_) in enumerate(tiles)))
+            curation.stop_following(conn, group['device_ids'])  # a wall replaces whatever each screen followed
+            conn.execute('INSERT INTO wall_deployments(id,scene_id,snapshot,created_at,workspace_id) VALUES(?,?,?,?,?)',(deployment_id,scene_id,json.dumps({'scene':scene,'group':group}),now,workspace_id))
+            conn.executemany('INSERT INTO wall_tiles(deployment_id,position,file_name) VALUES(?,?,?)', ((deployment_id,index,filename) for index,(filename,_) in enumerate(tiles)))
             screen_count = len(group['device_ids'])
             for position,device_id in enumerate(group['device_ids']):
                 works = [tile for _, tile in tiles[position::screen_count]] if span else [assets[wid] for wid in assignments[position]]
                 payload={'action':'DISPLAY_PLAYLIST','phase':'prepare','deployment_id':deployment_id,'position':position,'artworks':works,'interval_seconds':scene['interval_seconds'],
                          'matte_style':'none' if span else scene['matte_style'],'fit':scene['fit']}
                 conn.execute("UPDATE commands SET status='superseded' WHERE device_id=? AND status IN ('queued','sent')",(device_id,))
-                conn.execute('INSERT INTO commands(id,device_id,payload,created_at,expires_at,wall_deployment_id) VALUES(?,?,?,?,?,?)',
-                             (secrets.token_hex(16),device_id,json.dumps(payload),now,now+86400,deployment_id))
+                conn.execute('INSERT INTO commands(id,device_id,payload,created_at,expires_at,wall_deployment_id,workspace_id) VALUES(?,?,?,?,?,?,?)',
+                             (secrets.token_hex(16),device_id,json.dumps(payload),now,now+86400,deployment_id,workspace_id))
     except Exception:
         for filename,_ in tiles:
             (core.MEDIA_DIR/filename).unlink(missing_ok=True)
@@ -415,7 +387,7 @@ async def deploy_layout(scene, group, require_all_online, scene_id=None):
     await send_cancellations(cancelled)
     for device_id in group['device_ids']:
         await core.dispatch(device_id)
-    return deployment_detail(deployment_id)
+    return deployment_detail(workspace_id, deployment_id)
 
 
 def handle_ack(conn,command,message,now):
@@ -459,37 +431,38 @@ async def advance_deployments():
         await core.dispatch(device_id)
 
 
-def deployment_detail(deployment_id):
+def deployment_detail(workspace_id, deployment_id):
     with core.db() as conn:
-        row=conn.execute('SELECT * FROM wall_deployments WHERE id=?',(deployment_id,)).fetchone()
+        row=conn.execute('SELECT * FROM wall_deployments WHERE id=? AND workspace_id=?',(deployment_id,workspace_id)).fetchone()
         if not row:
             raise HTTPException(404,'screen_deployment_not_found')
         result=dict(row);result['snapshot']=json.loads(result['snapshot'])
         result['targets']=[]
-        for target in conn.execute('SELECT id AS command_id,device_id,status,attempts,error,payload FROM commands WHERE wall_deployment_id=? ORDER BY rowid',(deployment_id,)):
+        for target in conn.execute('SELECT id AS command_id,device_id,status,attempts,error,payload FROM commands WHERE wall_deployment_id=?',(deployment_id,)):
             item=dict(target);item['position']=json.loads(item.pop('payload'))['position'];result['targets'].append(item)
+        result['targets'].sort(key=lambda item:item['position'])
         return result
 
 
 @router.get('/wall-deployments')
-def list_wall_deployments():
+def list_wall_deployments(ctx:Ctx=Depends(viewer)):
     with core.db() as conn:
-        ids=[r['id'] for r in conn.execute('SELECT id FROM wall_deployments ORDER BY created_at DESC LIMIT 20')]
-    return [deployment_detail(deployment_id) for deployment_id in ids]
+        ids=[r['id'] for r in conn.execute('SELECT id FROM wall_deployments WHERE workspace_id=? ORDER BY created_at DESC LIMIT 20',(ctx.workspace_id,))]
+    return [deployment_detail(ctx.workspace_id,deployment_id) for deployment_id in ids]
 
 
 @router.get('/screen-preview')
-def screen_preview():
+def screen_preview(ctx: Ctx = Depends(viewer)):
     now = time.time()
     with core.db() as conn:
-        groups = [group_dict(conn, row) for row in conn.execute('SELECT * FROM screen_groups ORDER BY created_at').fetchall()]
+        groups = [group_dict(conn, row) for row in conn.execute('SELECT * FROM screen_groups WHERE workspace_id=? ORDER BY created_at', (ctx.workspace_id,)).fetchall()]
         screens = []
-        for row in conn.execute('SELECT id, name, orientation, last_seen FROM devices ORDER BY created_at'):
+        for row in conn.execute('SELECT id, name, orientation, last_seen FROM devices WHERE workspace_id=? AND is_bound=1 ORDER BY created_at', (ctx.workspace_id,)).fetchall():
             if not core.device_online(row, now):
                 continue
             command = conn.execute('''SELECT id, payload, acknowledged_at FROM commands
                                       WHERE device_id=? AND status='applied'
-                                      ORDER BY acknowledged_at DESC, rowid DESC LIMIT 1''', (row['id'],)).fetchone()
+                                      ORDER BY acknowledged_at DESC, created_at DESC LIMIT 1''', (row['id'],)).fetchone()
             playback = None
             if command:
                 payload = json.loads(command['payload'])

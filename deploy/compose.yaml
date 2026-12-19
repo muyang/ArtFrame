@@ -1,0 +1,111 @@
+# Production stack for a pilot: PostgreSQL, API (single process), the buyer website, the content console, Caddy (HTTPS).
+# Three sites: the buyer website on ARTFRAME_DOMAIN (home, frames, ordering, My frames), the content console on
+# ARTFRAME_CONSOLE_DOMAIN (artists, website admin, operations) and the API (and frames) on ARTFRAME_API_DOMAIN.
+# Both websites run the same image (ARTFRAME_SITE picks which). Use names under one registrable domain
+# (www.example.com + console.example.com + api.example.com) so browsers send the API's session cookie to both.
+#   bash deploy/install.sh               # writes deploy/.env with random secrets, builds and starts
+# or by hand:
+#   cp deploy/.env.example deploy/.env   # then fill in every value
+#   docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
+name: artframe
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: artframe
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: artframe
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U artframe -d artframe"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+
+  api:
+    build: {context: .., dockerfile: deploy/api.Dockerfile}
+    image: artframe-api:${ARTFRAME_VERSION:-local}
+    restart: unless-stopped
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      ARTFRAME_ENV: production
+      ARTFRAME_DATABASE_URL: postgresql://artframe:${POSTGRES_PASSWORD}@postgres:5432/artframe
+      ARTFRAME_BOOTSTRAP_TOKEN: ${ARTFRAME_BOOTSTRAP_TOKEN:?set ARTFRAME_BOOTSTRAP_TOKEN}
+      ARTFRAME_SETUP_TOKEN: ${ARTFRAME_SETUP_TOKEN:?set ARTFRAME_SETUP_TOKEN}
+      ARTFRAME_METRICS_TOKEN: ${ARTFRAME_METRICS_TOKEN:-}
+      ARTFRAME_TRUSTED_PROXY_HOPS: "1"
+      ARTFRAME_OPEN_SIGNUP: ${ARTFRAME_OPEN_SIGNUP:-0}
+      ARTFRAME_COMMERCE_SANDBOX: ${ARTFRAME_COMMERCE_SANDBOX:-0}
+      ARTFRAME_ARTIST_SIGNUP: ${ARTFRAME_ARTIST_SIGNUP:-0}
+      # Only the two websites may call the API from a browser (CORS with credentials) ...
+      ARTFRAME_WEB_ORIGINS: https://${ARTFRAME_DOMAIN:?set ARTFRAME_DOMAIN},https://${ARTFRAME_CONSOLE_DOMAIN:?set ARTFRAME_CONSOLE_DOMAIN}
+      # ... and the back-office APIs (admin, ops, artist) only the console.
+      ARTFRAME_CONSOLE_ORIGINS: https://${ARTFRAME_CONSOLE_DOMAIN}
+      # AI services are set in Website admin > AI services; these are only the fallback when nothing is saved there.
+      ARTFRAME_OPENAI_API_KEY: ${ARTFRAME_OPENAI_API_KEY:-}
+      ARTFRAME_VIDEO_API_KEY: ${ARTFRAME_VIDEO_API_KEY:-}
+      ARTFRAME_MEDIA: /data/media
+    volumes:
+      - media:/data
+    networks: [internal]
+    # Never scale this service beyond one replica: device connections are held in-process.
+    deploy: {replicas: 1}
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    image: artframe-web:${ARTFRAME_VERSION:-local}
+    restart: unless-stopped
+    depends_on: [api]
+    environment: &website
+      ARTFRAME_SITE: store
+      # Read per request: the browser calls the API here directly. Changing these needs no rebuild.
+      ARTFRAME_PUBLIC_API_URL: https://${ARTFRAME_API_DOMAIN:?set ARTFRAME_API_DOMAIN}
+      # The server renders pages with the content published in the website editor; it reads it over the internal network.
+      ARTFRAME_INTERNAL_API_URL: http://api:8000
+      ARTFRAME_STORE_URL: https://${ARTFRAME_DOMAIN}
+      ARTFRAME_CONSOLE_URL: https://${ARTFRAME_CONSOLE_DOMAIN}
+    networks: [internal]
+
+  # The content console: same image as the website, serving the artist, admin and ops portals.
+  console:
+    image: artframe-web:${ARTFRAME_VERSION:-local}
+    restart: unless-stopped
+    depends_on: [api, web]
+    environment:
+      <<: *website
+      ARTFRAME_SITE: console
+    networks: [internal]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [api, web, console]
+    environment:
+      ARTFRAME_DOMAIN: ${ARTFRAME_DOMAIN:?set ARTFRAME_DOMAIN}
+      ARTFRAME_CONSOLE_DOMAIN: ${ARTFRAME_CONSOLE_DOMAIN:?set ARTFRAME_CONSOLE_DOMAIN}
+      ARTFRAME_API_DOMAIN: ${ARTFRAME_API_DOMAIN:?set ARTFRAME_API_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [internal]
+
+volumes:
+  pgdata:
+  media:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:

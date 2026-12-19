@@ -3,7 +3,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {Coins, FileCheck2, Monitor, ReceiptText, Send, ShieldCheck, Wallet} from 'lucide-react';
-import {api, type Device, errorKey} from '@/lib/api';
+import {api, type Device, errorKey, mediaUrl} from '@/lib/api';
 
 type Buyer = 'workspace' | 'guest';
 type Plan = {id: string; amount: number; days: number; seats: number};
@@ -118,7 +118,7 @@ export default function CommercePanel({devices}: {devices: Device[]}) {
       {section === 'market' && <>
         <div className="section-heading"><h2>{t('billingCatalog')}</h2>{buyer === 'workspace' && onlineChoice}</div>
         <div className="commerce-grid">{data.assets.map(asset => <article className="commerce-card commerce-art" key={asset.artwork_id}>
-          <img src={asset.image_url} alt=""/><h3>{name(asset)}</h3><p>{t(`billing_policy_${asset.policy}`, {amount: asset.rate})}</p>
+          <img src={mediaUrl(asset.image_url)} alt=""/><h3>{name(asset)}</h3><p>{t(`billing_policy_${asset.policy}`, {amount: asset.rate})}</p>
           {asset.offers.map(offer => <button className="button" key={offer.right_type} disabled={busy} onClick={() => openOrder('rights', asset.artwork_id, offer.right_type)}>
             <FileCheck2 size={15}/>{t(`billing_right_${offer.right_type}`)} · {t('billingCreditAmount', {amount: offer.amount})}
           </button>)}

@@ -9,7 +9,10 @@ from urllib.request import Request, urlopen
 
 from PIL import Image, ImageDraw, ImageOps
 
+from . import config
+
 API_ORIGIN = 'https://api.openai.com/v1/images'
+DEFAULT_MODEL = 'gpt-image-2'
 SIZES = {'landscape': (1536, 864), 'portrait': (864, 1536), 'square': (1024, 1024)}
 STYLES = {
     'watercolor': 'Use translucent watercolor washes, soft edges and a subtle paper texture.',
@@ -23,12 +26,20 @@ class ProviderError(Exception):
     pass
 
 
+def settings() -> dict:
+    """The image service: what an administrator saved in Website admin > AI services, else the environment."""
+    saved = (config.stored('ai_services') or {}).get('image') or {}
+    return {'base_url': (saved.get('base_url') or os.getenv('ARTFRAME_IMAGE_API_URL') or API_ORIGIN).rstrip('/'),
+            'api_key': (saved.get('api_key') or os.getenv('ARTFRAME_OPENAI_API_KEY') or os.getenv('OPENAI_API_KEY') or '').strip(),
+            'model': saved.get('model') or os.getenv('ARTFRAME_IMAGE_MODEL') or DEFAULT_MODEL}
+
+
 def api_key():
-    return (os.getenv('ARTFRAME_OPENAI_API_KEY') or os.getenv('OPENAI_API_KEY') or '').strip()
+    return settings()['api_key']
 
 
 def model_name():
-    return os.getenv('ARTFRAME_IMAGE_MODEL', 'gpt-image-2')
+    return settings()['model']
 
 
 def png_bytes(image):
@@ -61,7 +72,8 @@ def multipart(fields, files):
 
 
 def generate_image(job, source):
-    key = api_key()
+    service = settings()
+    key = service['api_key']
     if not key:
         raise ProviderError('aiNotConfigured')
     size = SIZES[job['layout']]
@@ -82,7 +94,7 @@ def generate_image(job, source):
         else:
             files = [('image[]', 'reference.jpg', 'image/jpeg', source)]
         data, content_type = multipart(fields, files)
-    request = Request(f'{API_ORIGIN}/{endpoint}', data=data, headers={'Authorization': f'Bearer {key}', 'Content-Type': content_type})
+    request = Request(f"{service['base_url']}/{endpoint}", data=data, headers={'Authorization': f'Bearer {key}', 'Content-Type': content_type})
     try:
         with urlopen(request, timeout=180) as response:
             payload = json.loads(response.read(24 * 1024 * 1024))

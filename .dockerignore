@@ -1,0 +1,17 @@
+# Keep images small and secrets, databases and local builds out of the build context.
+.git
+.github
+.runtime
+.pytest_cache
+**/.venv
+**/__pycache__
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+**/.env
+**/.env.local
+deploy/.env
+backups
+docs
+tests
+*.sh

@@ -1,16 +1,29 @@
-"""DIY device: durable image cache, local kiosk, authenticated WS, optional mDNS."""
+"""DIY device: durable media cache, local kiosk, authenticated WS, optional mDNS.
+
+0.4: media downloads carry the device token (private workspace media), an UNPAIRED
+message wipes the screen and cache and shows a fresh pairing code, and the cache is
+pruned to ARTFRAME_CACHE_MB without ever deleting files the current or prepared
+manifest uses.
+
+0.5: reports display spans (playback events) for artists' usage statistics and royalties. Spans are
+sampled every second, kept in runtime/plays.json while offline (up to three days) and resent until the
+server acknowledges them.
+
+0.6: display settings (brightness, sleep hours, caption, shuffle, the change of works and its pace). The server sends them
+as {"action": "SETTINGS"}; they are kept in runtime/settings.json and applied offline too. Sleep hours use this device's
+clock; while asleep the screen is dark and no display time is reported. On a screen wall, shuffle and the pace are ignored
+so the screens stay in step.
+"""
 import argparse
 import asyncio
-import functools
 import hashlib
 import json
 import os
+import random
 import re
-import math
 import socket
 import threading
 import time
-import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
@@ -25,6 +38,15 @@ LOCK = threading.RLock()
 STATE = {}
 SERVER_OFFSET = 0
 BILLING_SAMPLES = {}
+VERSION = "0.6.0"
+CAPABILITIES = ['image', 'video', 'wall_v1', 'wall_svg_tiles', 'billing_v1', 'auth_media_v1', 'unpair_v1', 'playback_v1', 'settings_v1']
+DEFAULT_SETTINGS = {'brightness': 100, 'sleep': {'enabled': False, 'start': '23:00', 'end': '07:00'}, 'caption': False,
+                    'shuffle': False, 'transition': 'fade', 'interval_seconds': None, 'fit': 'auto', 'motion': 'off'}
+# Display spans for artists' usage and royalties: one event per span a work is on screen, long spans in parts.
+PLAY_PART = 300
+PLAY_KEEP = 3 * 86400 - 3600
+PLAYS = {'span': None, 'queue': [], 'file': None}
+CACHE_BUDGET = int(os.getenv('ARTFRAME_CACHE_MB', '2048')) * 1024 * 1024
 
 
 def atomic_json(path, value):
@@ -39,25 +61,117 @@ def request_json(url, data, headers):
         return json.load(response)
 
 
+def settings():
+    with LOCK:
+        return {**DEFAULT_SETTINGS, **(STATE.get('settings') or {})}
+
+
+def clock_minutes(value):
+    hours, minutes = str(value).split(':')
+    return int(hours) * 60 + int(minutes)
+
+
+def asleep(now=None):
+    """Sleep hours, by this device's own clock. A window may cross midnight (23:00-07:00)."""
+    sleep = settings().get('sleep') or {}
+    if not sleep.get('enabled'):
+        return False
+    try:
+        start, end = clock_minutes(sleep['start']), clock_minutes(sleep['end'])
+    except (KeyError, ValueError):
+        return False
+    local = time.localtime(time.time() if now is None else now)
+    current = local.tm_hour * 60 + local.tm_min
+    if start == end:
+        return False
+    return start <= current < end if start < end else current >= start or current < end
+
+
+def play_order(count, cycle, seed):
+    """Shuffled order of one pass through the playlist: the same on every call, and never the same work twice in a row."""
+    def shuffled(index):
+        order = list(range(count))
+        random.Random(f'{seed}:{index}').shuffle(order)
+        return order
+    order = shuffled(cycle)
+    if count > 2 and cycle > 0 and order[0] == shuffled(cycle - 1)[-1]:
+        order.append(order.pop(0))
+    return order
+
+
 def playback_position():
     with LOCK:
         until = STATE.get('access_until')
         if until is not None and time.time() + SERVER_OFFSET >= until:
             return None, 0
         items = STATE.get("artworks", [])
-        if not items:
+        if not items or asleep():
             return None,0
-        durations=[max(1,float(a.get('duration_seconds') or 1)) if a.get('media_type')=='video' else STATE.get('interval_seconds',30) for a in items]
-        elapsed=max(0,time.time()+SERVER_OFFSET-STATE.get('started_at',time.time()))%sum(durations)
-        for artwork,duration in zip(items,durations):
-            if elapsed<duration:
-                return artwork,elapsed
-            elapsed-=duration
+        prefs = settings()
+        wall = bool(STATE.get('deployment_id'))  # screens of a wall stay in step: no own pace, no shuffle
+        interval = STATE.get('interval_seconds',30) if wall or not prefs.get('interval_seconds') else prefs['interval_seconds']
+        durations=[max(1,float(a.get('duration_seconds') or 1)) if a.get('media_type')=='video' else interval for a in items]
+        total=sum(durations)
+        since=max(0,time.time()+SERVER_OFFSET-STATE.get('started_at',time.time()))
+        elapsed=since%total
+        order=play_order(len(items),int(since//total),STATE.get('command_id')) if prefs.get('shuffle') and not wall and len(items)>2 else range(len(items))
+        for index in order:
+            if elapsed<durations[index]:
+                return items[index],elapsed
+            elapsed-=durations[index]
         return items[0],0
 
 
 def current_artwork():
     return playback_position()[0]
+
+
+def save_plays():
+    if PLAYS['file']:
+        try:
+            atomic_json(PLAYS['file'], PLAYS['queue'])
+        except OSError as exc:
+            print(f"[PLAYS] not saved: {exc}", flush=True)
+
+
+def close_span(span, end):
+    duration = int(round(end - span['start']))
+    if duration >= 1:
+        PLAYS['queue'].append({'type': 'playback', 'event_id': os.urandom(16).hex(), 'command_id': span['command_id'],
+                               'artwork_id': span['artwork_id'], 'duration_seconds': min(3600, duration),
+                               'continues': span['continues'], 'ended_at': round(end, 1), 'sent_at': 0})
+
+
+def sample_playback():
+    """Called every second: close the span when the shown work changes, the sampler stalled (sleep), or it reached PLAY_PART."""
+    artwork, _ = playback_position()
+    now = time.time() + SERVER_OFFSET
+    with LOCK:
+        key = (STATE.get('command_id'), artwork['id']) if artwork and STATE.get('command_id') else None
+        span, before = PLAYS['span'], len(PLAYS['queue'])
+        if span and ((span['command_id'], span['artwork_id']) != key or now - span['last'] > 15):
+            close_span(span, now if now - span['last'] <= 15 else span['last'])
+            span = None
+        elif span and now - span['start'] >= PLAY_PART:
+            close_span(span, now)
+            span = {**span, 'start': now, 'continues': True}
+        if span is None and key:
+            span = {'command_id': key[0], 'artwork_id': key[1], 'start': now, 'continues': False}
+        if span:
+            span['last'] = now
+        PLAYS['span'] = span
+        if len(PLAYS['queue']) != before:
+            PLAYS['queue'] = [e for e in PLAYS['queue'] if e['ended_at'] > now - PLAY_KEEP][-5000:]
+            save_plays()
+
+
+def play_sampler():
+    while True:
+        try:
+            sample_playback()
+        except Exception as exc:  # never stop sampling
+            print(f"[PLAYS] sample failed: {exc}", flush=True)
+        time.sleep(1)
 
 
 class PlayerHandler(BaseHTTPRequestHandler):
@@ -73,6 +187,11 @@ class PlayerHandler(BaseHTTPRequestHandler):
                 public["artwork"] = artwork
                 public['playhead_seconds']=playhead
                 public['billing'] = bool(artwork and STATE.get('billing_tick'))
+                prefs = settings()
+                public['asleep'] = bool(STATE.get('artworks')) and asleep()
+                public['settings'] = {'brightness': prefs.get('brightness', 100), 'transition': prefs.get('transition', 'fade'),
+                                      'fit': prefs.get('fit', 'auto'), 'motion': prefs.get('motion', 'off'),
+                                      'caption': bool(prefs.get('caption')) and not STATE.get('deployment_id')}
                 body = json.dumps(public, ensure_ascii=False).encode()
         elif path.startswith("/cache/"):
             name = path.rsplit("/", 1)[-1]
@@ -169,7 +288,59 @@ def local_ip():
             return "127.0.0.1"
 
 
-def download_manifest(message, api_url, cache_dir):
+def cache_names(*manifests):
+    names = set()
+    for manifest in manifests:
+        for artwork in (manifest or {}).get('artworks', []):
+            local = artwork.get('local_url') or ''
+            if local.startswith('/cache/'):
+                names.add(local[len('/cache/'):])
+    return names
+
+
+def prune_cache(cache_dir, keep, budget=None):
+    """Delete unreferenced files, oldest first, until the cache fits the budget. Never touches `keep`."""
+    budget = CACHE_BUDGET if budget is None else budget
+    files = []
+    for path in cache_dir.iterdir():
+        if path.suffix == '.tmp' and time.time() - path.stat().st_mtime > 3600:
+            path.unlink(missing_ok=True)  # leftovers from an interrupted download
+            continue
+        if path.is_file() and path.suffix != '.tmp':
+            files.append(path)
+    total = sum(path.stat().st_size for path in files)
+    removed = 0
+    for path in sorted((f for f in files if f.name not in keep), key=lambda f: f.stat().st_atime):
+        if total <= budget:
+            break
+        size = path.stat().st_size
+        path.unlink(missing_ok=True)
+        total -= size
+        removed += 1
+    return removed
+
+
+def wipe(runtime, cache_dir):
+    """Forget everything shown for the previous workspace."""
+    for name in ('manifest.json', 'prepared.json', 'plays.json', 'settings.json'):
+        (runtime / name).unlink(missing_ok=True)
+    for path in cache_dir.iterdir():
+        if path.is_file():
+            path.unlink(missing_ok=True)
+    with LOCK:
+        for key in ('command_id', 'artworks', 'matte_style', 'interval_seconds', 'started_at', 'fit', 'deployment_id',
+                    'prepared_deployment_id', 'access_until', 'billing_tick', 'settings', 'settings_version'):
+            STATE.pop(key, None)
+        PLAYS.update({'span': None, 'queue': []})
+        BILLING_SAMPLES.clear()
+
+
+def media_headers(credentials, device_id):
+    return {'Authorization': 'Bearer ' + credentials['device_token'], 'X-ArtFrame-Device': device_id,
+            'User-Agent': f'ArtFrame-Agent/{VERSION}'}
+
+
+def download_manifest(message, api_url, cache_dir, headers=None):
     artworks = []
     for artwork in message["artworks"]:
         # Only immutable media paths from this API; no arbitrary URLs/SSRF.
@@ -185,7 +356,7 @@ def download_manifest(message, api_url, cache_dir):
             limit=(64 if relative.endswith('.mp4') else 10)*1024*1024
             try:
                 checksum=hashlib.sha256();length=0
-                with urlopen(api_url+relative,timeout=30) as response,temp.open('wb') as stream:
+                with urlopen(Request(api_url+relative, headers=headers or {}),timeout=30) as response,temp.open('wb') as stream:
                     while True:
                         chunk=response.read(1024*1024)
                         if not chunk:break
@@ -201,10 +372,30 @@ def download_manifest(message, api_url, cache_dir):
     return artworks
 
 
+async def flush_plays(ws):
+    """Send display spans not acknowledged in the last minute (the server ignores duplicates)."""
+    with LOCK:
+        due = [e for e in PLAYS['queue'] if time.time() - e['sent_at'] > 60][:200]
+        for event in due:
+            event['sent_at'] = time.time()
+    for event in due:
+        await ws.send(json.dumps({k: v for k, v in event.items() if k != 'sent_at'}))
+
+
+def play_acknowledged(event_id):
+    with LOCK:
+        before = len(PLAYS['queue'])
+        PLAYS['queue'] = [e for e in PLAYS['queue'] if e['event_id'] != event_id]
+        if len(PLAYS['queue']) != before:
+            save_plays()
+
+
 async def heartbeat(ws):
     while True:
         art = current_artwork()
-        await ws.send(json.dumps({"type": "heartbeat", "lan_ip": local_ip(), "firmware": "0.3.0",'capabilities':['image','video','wall_v1','wall_svg_tiles','billing_v1'], "current_artwork_id": art["id"] if art else None}))
+        await ws.send(json.dumps({"type": "heartbeat", "lan_ip": local_ip(), "firmware": VERSION,'capabilities':CAPABILITIES, "current_artwork_id": art["id"] if art else None,
+                                  "settings_version": STATE.get('settings_version', 0)}))
+        await flush_plays(ws)
         with LOCK:
             current_bucket = int((time.time() + SERVER_OFFSET) // 10)
             completed = [(key, BILLING_SAMPLES.pop(key)) for key in list(BILLING_SAMPLES) if key[2] < current_bucket]
@@ -212,6 +403,30 @@ async def heartbeat(ws):
             if bucket >= current_bucket - 2 and len(observed) >= 8:
                 await ws.send(json.dumps({'type': 'billing_tick', 'command_id': command_id, 'artwork_id': artwork_id, 'bucket': bucket}))
         await asyncio.sleep(10)
+
+
+def apply_settings(message, settings_file):
+    """Keep the display settings the server sent. Unknown keys are ignored, missing ones fall back to the defaults."""
+    received = message.get('settings')
+    if not isinstance(received, dict) or type(message.get('version')) is not int:
+        return
+    clean = {key: received[key] for key in DEFAULT_SETTINGS if key in received}
+    with LOCK:
+        STATE['settings'], STATE['settings_version'] = clean, message['version']
+    try:
+        atomic_json(settings_file, {'version': message['version'], 'settings': clean})
+    except OSError as exc:
+        print(f"[SETTINGS] not saved: {exc}", flush=True)
+    print(f"[SETTINGS] version {message['version']}", flush=True)
+
+
+def load_settings(settings_file):
+    try:
+        saved = json.loads(settings_file.read_text()) if settings_file.exists() else None
+    except (OSError, ValueError):
+        saved = None
+    if isinstance(saved, dict) and isinstance(saved.get('settings'), dict) and type(saved.get('version')) is int:
+        STATE['settings'], STATE['settings_version'] = saved['settings'], saved['version']
 
 
 async def apply_manifest(ws,message,artworks,manifest_file):
@@ -229,6 +444,14 @@ async def apply_manifest(ws,message,artworks,manifest_file):
         STATE.update(manifest);STATE['pair_code']=None
     await ws.send(json.dumps({'type':'ack','command_id':message['command_id'],'status':'applied'}))
     print(f"[APPLIED] {message['command_id']}: {len(artworks)} cached artwork(s)",flush=True)
+    prepared_file = manifest_file.with_name('prepared.json')
+    try:
+        prepared = json.loads(prepared_file.read_text()) if prepared_file.exists() else None
+        removed = prune_cache(manifest_file.parent / 'cache', cache_names(manifest, prepared))
+        if removed:
+            print(f"[CACHE] pruned {removed} file(s)", flush=True)
+    except (OSError, ValueError) as exc:
+        print(f"[CACHE] prune skipped: {exc}", flush=True)
 
 
 async def run(args, runtime):
@@ -243,6 +466,13 @@ async def run(args, runtime):
         STATE.update({"device_id": args.sn, "connected": False})
         if manifest_file.exists():
             STATE.update(json.loads(manifest_file.read_text()))
+        load_settings(runtime / 'settings.json')
+        PLAYS['file'] = runtime / 'plays.json'
+        try:
+            PLAYS['queue'] = [{**e, 'sent_at': 0} for e in json.loads(PLAYS['file'].read_text())] if PLAYS['file'].exists() else []
+        except (OSError, ValueError):
+            PLAYS['queue'] = []
+    threading.Thread(target=play_sampler, daemon=True).start()
     server = ThreadingHTTPServer((args.host, args.port), PlayerHandler)
     server.cache_dir = cache_dir
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -264,7 +494,7 @@ async def run(args, runtime):
         while True:
             try:
                 if credentials is None:
-                    credentials = await asyncio.to_thread(request_json, args.api + "/api/devices/register", {"device_sn": args.sn}, {"X-Bootstrap-Token": os.getenv("ARTFRAME_BOOTSTRAP_TOKEN", "artframe-local-demo")})
+                    credentials = await asyncio.to_thread(request_json, args.api + "/api/devices/register", {"device_sn": args.sn, "aspect": args.aspect}, {"X-Bootstrap-Token": os.getenv("ARTFRAME_BOOTSTRAP_TOKEN", "artframe-local-demo")})
                     credentials["api_url"] = args.api
                     atomic_json(credentials_file, credentials)
                     os.chmod(credentials_file, 0o600)
@@ -291,8 +521,17 @@ async def run(args, runtime):
                     try:
                         async for raw in ws:
                             message = json.loads(raw)
+                            if message.get('type') == 'playback_ack':
+                                play_acknowledged(message.get('event_id'))
+                                continue
                             if message.get("type") == "heartbeat_ack":
                                 SERVER_OFFSET=message['server_time']-time.time()
+                                # Paired (the owner entered the code): stop showing it at once.
+                                if message.get("paired") and STATE.get("pair_code"):
+                                    with LOCK:
+                                        STATE["pair_code"] = None
+                                    print("[PAIR] paired", flush=True)
+                                    continue
                                 # Refresh expired pairing codes while an unbound device waits.
                                 if STATE.get("pair_code") and STATE.get("pair_expires", 0) < time.time():
                                     try:
@@ -304,6 +543,9 @@ async def run(args, runtime):
                                             raise
                                         STATE["pair_code"] = None
                                 continue
+                            if message.get('action') == 'SETTINGS':
+                                apply_settings(message, runtime / 'settings.json')
+                                continue
                             if message.get('action')=='CANCEL_SCENE':
                                 cancelled_deployments.add(message['deployment_id'])
                                 if len(cancelled_deployments)>100:
@@ -312,6 +554,20 @@ async def run(args, runtime):
                                     activation.cancel()
                                 if STATE.get('prepared_deployment_id')==message['deployment_id']:
                                     STATE['prepared_deployment_id']=None
+                                continue
+                            if message.get('action') == 'UNPAIRED':
+                                if activation and not activation.done():
+                                    activation.cancel()
+                                cancelled_deployments.clear()
+                                await asyncio.to_thread(wipe, runtime, cache_dir)
+                                print("[UNPAIRED] screen and cache cleared", flush=True)
+                                try:
+                                    pair = await asyncio.to_thread(request_json, args.api + f"/api/devices/{args.sn}/pairing", {}, headers)
+                                    with LOCK:
+                                        STATE.update({"pair_code": pair["pair_code"], "pair_expires": time.time() + pair["expires_in"]})
+                                    print(f"[PAIR] {pair['pair_code']} (valid 10 min)", flush=True)
+                                except HTTPError as exc:
+                                    print(f"[PAIR] renewal failed: {exc.code}", flush=True)
                                 continue
                             if message.get("action") != "DISPLAY_PLAYLIST":
                                 continue
@@ -326,7 +582,7 @@ async def run(args, runtime):
                                     continue
                                 activation.cancel()
                             try:
-                                artworks = await asyncio.to_thread(download_manifest, message, args.api, cache_dir)
+                                artworks = await asyncio.to_thread(download_manifest, message, args.api, cache_dir, media_headers(credentials, args.sn))
                                 if message.get('phase')=='prepare':
                                     atomic_json(runtime/'prepared.json',{'command_id':command_id,'message':message,'artworks':artworks})
                                     STATE['prepared_deployment_id']=message['deployment_id']
@@ -367,6 +623,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--api", default=os.getenv("ARTFRAME_API", "http://127.0.0.1:8000"))
     parser.add_argument("--sn", default=os.getenv("ARTFRAME_DEVICE_SN", "AF-156-001"))
+    parser.add_argument("--aspect", default=os.getenv("ARTFRAME_ASPECT", "16:9"), choices=["16:9", "4:3", "3:2", "1:1"],
+                        help="The screen's proportions (long side : short side), told to the platform when the frame registers")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--runtime", type=Path, default=None)

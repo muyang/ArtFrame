@@ -1,4 +1,11 @@
-"""Single-workspace commerce sandbox. All amounts are integer test credits."""
+"""Commerce sandbox. All amounts are integer test credits; no real money moves.
+
+Each workspace has two simulated buyers: its own account (`workspace`) and a
+`guest` account used to demonstrate secondary licensing. Internally the buyer id
+is the workspace id (or `<workspace id>:guest`); the API maps it back to the
+`workspace` / `guest` labels the console expects. Disabled unless
+ARTFRAME_COMMERCE_SANDBOX is on (default: on in development, off in production).
+"""
 from __future__ import annotations
 
 import hashlib
@@ -12,10 +19,19 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
-router = APIRouter(prefix='/api/commerce', tags=['Commerce sandbox'])
+from . import config
+from .auth import Ctx, admin, record, viewer
+
+
+def sandbox_enabled():
+    if not config.settings.commerce_sandbox:
+        raise HTTPException(404, 'not_found')
+
+
+router = APIRouter(tags=['Commerce sandbox'], dependencies=[Depends(sandbox_enabled)])
 Buyer = Literal['workspace', 'guest']
 DAY = 86400
 ORDER_TTL = 600
@@ -35,69 +51,10 @@ DEMO_ASSETS = (
 RIGHTS_PRICE = {'display': 40, 'exclusive': 120, 'ownership': 200}
 
 
-def initialize(conn):
-    conn.executescript('''
-    CREATE TABLE IF NOT EXISTS commerce_config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS commerce_assets (
-      artwork_id TEXT PRIMARY KEY REFERENCES artworks(id), policy TEXT NOT NULL, rate INTEGER NOT NULL, creator TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS commerce_orders (
-      id TEXT PRIMARY KEY, buyer TEXT NOT NULL, request_key TEXT NOT NULL, request_body TEXT NOT NULL,
-      kind TEXT NOT NULL, product TEXT NOT NULL, amount INTEGER NOT NULL, quote TEXT NOT NULL,
-      status TEXT NOT NULL, created_at REAL NOT NULL, expires_at REAL NOT NULL, paid_at REAL,
-      UNIQUE(buyer,request_key)
-    );
-    CREATE TABLE IF NOT EXISTS commerce_transfers (
-      id TEXT PRIMARY KEY, kind TEXT NOT NULL, reference TEXT NOT NULL, created_at REAL NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS commerce_entries (
-      transfer_id TEXT NOT NULL REFERENCES commerce_transfers(id), account TEXT NOT NULL,
-      amount INTEGER NOT NULL CHECK(amount <> 0), PRIMARY KEY(transfer_id,account)
-    );
-    CREATE INDEX IF NOT EXISTS commerce_entries_by_account ON commerce_entries(account);
-    CREATE TABLE IF NOT EXISTS commerce_receipts (
-      event_id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES commerce_orders(id), outcome TEXT NOT NULL, created_at REAL NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS commerce_subscriptions (
-      order_id TEXT PRIMARY KEY REFERENCES commerce_orders(id), buyer TEXT NOT NULL, plan TEXT NOT NULL,
-      starts_at REAL NOT NULL, ends_at REAL NOT NULL, seats INTEGER NOT NULL, refunded INTEGER NOT NULL DEFAULT 0,
-      used INTEGER NOT NULL DEFAULT 0
-    );
-    CREATE TABLE IF NOT EXISTS commerce_seats (
-      buyer TEXT NOT NULL, device_id TEXT NOT NULL REFERENCES devices(id), PRIMARY KEY(buyer,device_id)
-    );
-    CREATE TABLE IF NOT EXISTS commerce_grants (
-      id TEXT PRIMARY KEY REFERENCES commerce_orders(id), artwork_id TEXT NOT NULL REFERENCES commerce_assets(artwork_id),
-      buyer TEXT NOT NULL, right_type TEXT NOT NULL, parent_id TEXT REFERENCES commerce_grants(id),
-      expires_at REAL, shared_price INTEGER, revoked INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0,
-      terms_hash TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS commerce_grants_art ON commerce_grants(artwork_id, revoked);
-    CREATE TABLE IF NOT EXISTS commerce_allowances (
-      command_id TEXT PRIMARY KEY REFERENCES commands(id) DEFERRABLE INITIALLY DEFERRED,
-      device_id TEXT NOT NULL REFERENCES devices(id), artwork_id TEXT NOT NULL REFERENCES commerce_assets(artwork_id),
-      buyer TEXT NOT NULL, policy TEXT NOT NULL, rate INTEGER NOT NULL, remaining INTEGER NOT NULL,
-      ends_at REAL NOT NULL, status TEXT NOT NULL, creator TEXT NOT NULL, subscription_id TEXT
-    );
-    CREATE TABLE IF NOT EXISTS commerce_usage (
-      command_id TEXT NOT NULL REFERENCES commerce_allowances(command_id), bucket INTEGER NOT NULL,
-      seconds INTEGER NOT NULL, charged INTEGER NOT NULL, created_at REAL NOT NULL, PRIMARY KEY(command_id,bucket)
-    );
-    ''')
-    if not conn.execute("SELECT 1 FROM commerce_config WHERE key='webhook_secret'").fetchone():
-        conn.execute("INSERT INTO commerce_config VALUES('webhook_secret',?)", (secrets.token_hex(32),))
-    for artwork_id, original, policy, rate, zh, en in DEMO_ASSETS:
-        conn.execute('''INSERT OR IGNORE INTO artworks
-                        (id,title_zh,title_en,category,image_url,color,creator,rights,orientation,source,width,height,media_type,duration_seconds)
-                        SELECT ?,?,?,category,image_url,color,creator,'sandbox_commerce',orientation,'demo',width,height,media_type,duration_seconds
-                        FROM artworks WHERE id=?''', (artwork_id, zh, en, original))
-        conn.execute('INSERT OR IGNORE INTO commerce_assets VALUES(?,?,?,?)', (artwork_id, policy, rate, 'studio'))
-
-
 @contextmanager
 def transaction():
     with core.db() as conn:
-        conn.execute('BEGIN IMMEDIATE')
+        conn.begin_immediate()
         yield conn
 
 
@@ -116,8 +73,8 @@ def post(conn, transfer_id, kind, reference, entries):
     for account, amount in combined.items():
         if amount < 0 and account != 'sandbox:issued' and balance(conn, account) + amount < 0:
             raise HTTPException(409, 'billingInsufficient')
-    conn.execute('INSERT INTO commerce_transfers VALUES(?,?,?,?)', (transfer_id, kind, reference, time.time()))
-    conn.executemany('INSERT INTO commerce_entries VALUES(?,?,?)', ((transfer_id, account, amount) for account, amount in combined.items()))
+    conn.execute('INSERT INTO commerce_transfers(id,kind,reference,created_at) VALUES(?,?,?,?)', (transfer_id, kind, reference, time.time()))
+    conn.executemany('INSERT INTO commerce_entries(transfer_id,account,amount) VALUES(?,?,?)', ((transfer_id, account, amount) for account, amount in combined.items()))
 
 
 def reverse(conn, original, refund_id, reference):
@@ -127,6 +84,26 @@ def reverse(conn, original, refund_id, reference):
 
 def wallet(buyer):
     return f'wallet:{buyer}'
+
+
+def buyer_id(ctx: Ctx, buyer: str) -> str:
+    return ctx.workspace_id if buyer == 'workspace' else f'{ctx.workspace_id}:guest'
+
+
+def label(ctx: Ctx, internal: Optional[str]) -> Optional[str]:
+    """Internal buyer id -> label for this workspace; other workspaces stay anonymous."""
+    if internal is None or internal == 'studio':
+        return internal
+    if internal == ctx.workspace_id:
+        return 'workspace'
+    if internal == f'{ctx.workspace_id}:guest':
+        return 'guest'
+    return 'other'
+
+
+def label_account(ctx: Ctx, account: str) -> str:
+    kind, _, owner = account.partition(':')
+    return f'{kind}:{label(ctx, owner)}'
 
 
 def royalties(amount, creator, seller=None):
@@ -172,10 +149,18 @@ class SeatRequest(BaseModel):
     device_ids: list[str] = Field(max_length=8)
 
 
-def order_json(row):
+def public_quote(ctx: Optional[Ctx], quote: dict) -> dict:
+    if ctx is None or 'seller' not in quote:
+        return quote
+    return {**quote, 'seller': label(ctx, quote['seller'])}
+
+
+def order_json(row, ctx: Optional[Ctx] = None):
     result = dict(row)
     result.pop('request_body')
-    result['quote'] = json.loads(result['quote'])
+    result['quote'] = public_quote(ctx, json.loads(result['quote']))
+    if ctx is not None:
+        result['buyer'] = label(ctx, result['buyer'])
     return result
 
 
@@ -203,30 +188,32 @@ def quote_right(conn, buyer, artwork_id, right_type, now, ignore_order=None):
 
 
 @router.post('/orders', status_code=201)
-def create_order(req: OrderRequest):
+def create_order(req: OrderRequest, ctx: Ctx = Depends(admin)):
     now = time.time()
     body = req.model_dump_json()
+    buyer = buyer_id(ctx, req.buyer)
     with transaction() as conn:
         expire_orders(conn, now)
-        previous = conn.execute('SELECT * FROM commerce_orders WHERE buyer=? AND request_key=?', (req.buyer, req.request_key)).fetchone()
+        previous = conn.execute('SELECT * FROM commerce_orders WHERE buyer=? AND request_key=?', (buyer, req.request_key)).fetchone()
         if previous:
             if previous['request_body'] != body:
                 raise HTTPException(409, 'update_conflict')
-            return order_json(previous)
+            return order_json(previous, ctx)
         if req.kind == 'topup' and req.product == 'test_credits_250':
             quote = {'amount': 250}
         elif req.kind == 'plan' and req.product in PLANS:
             amount, days, seats = PLANS[req.product]
             quote = {'amount': amount, 'days': days, 'seats': seats}
         elif req.kind == 'rights':
-            quote = quote_right(conn, req.buyer, req.product, req.right_type, now)
+            quote = quote_right(conn, buyer, req.product, req.right_type, now)
         else:
             raise HTTPException(404, 'billingOfferMissing')
         order_id = secrets.token_hex(16)
         conn.execute('''INSERT INTO commerce_orders (id,buyer,request_key,request_body,kind,product,amount,quote,status,created_at,expires_at)
                         VALUES(?,?,?,?,?,?,?,?,'pending',?,?)''',
-                     (order_id, req.buyer, req.request_key, body, req.kind, req.product, quote['amount'], json.dumps(quote), now, now+ORDER_TTL))
-        return order_json(conn.execute('SELECT * FROM commerce_orders WHERE id=?', (order_id,)).fetchone())
+                     (order_id, buyer, req.request_key, body, req.kind, req.product, quote['amount'], json.dumps(quote), now, now+ORDER_TTL))
+        record(ctx, 'commerce.order', order_id, {'kind': req.kind, 'product': req.product, 'buyer': req.buyer}, conn=conn)
+        return order_json(conn.execute('SELECT * FROM commerce_orders WHERE id=?', (order_id,)).fetchone(), ctx)
 
 
 def apply_payment(conn, order, now):
@@ -281,7 +268,7 @@ def record_event(conn, payload, provided):
         if previous['order_id'] != event.order_id or previous['outcome'] != event.outcome:
             raise HTTPException(409, 'billingInvalidReceipt')
         return order_json(order)
-    conn.execute('INSERT INTO commerce_receipts VALUES(?,?,?,?)', (event.event_id, event.order_id, event.outcome, now))
+    conn.execute('INSERT INTO commerce_receipts(event_id,order_id,outcome,created_at) VALUES(?,?,?,?)', (event.event_id, event.order_id, event.outcome, now))
     if event.outcome == 'confirmed' and order['status'] == 'pending':
         apply_payment(conn, order, now)
     return order_json(conn.execute('SELECT * FROM commerce_orders WHERE id=?', (event.order_id,)).fetchone())
@@ -303,7 +290,8 @@ async def sandbox_webhook(request: Request, x_sandbox_signature: str = Header(de
             raise HTTPException(422, 'billingInvalidReceipt')
 
 
-def owned_order(conn, order_id, buyer):
+def owned_order(conn, order_id, ctx: Ctx, buyer: str):
+    buyer = buyer_id(ctx, buyer)
     order = conn.execute('SELECT * FROM commerce_orders WHERE id=? AND buyer=?', (order_id, buyer)).fetchone()
     if not order:
         raise HTTPException(404, 'billingOrderMissing')
@@ -311,29 +299,30 @@ def owned_order(conn, order_id, buyer):
 
 
 @router.post('/orders/{order_id}/confirm-test')
-def confirm_test(order_id: str, req: BuyerRequest):
+def confirm_test(order_id: str, req: BuyerRequest, ctx: Ctx = Depends(admin)):
     with transaction() as conn:
-        order = owned_order(conn, order_id, req.buyer)
+        order = owned_order(conn, order_id, ctx, req.buyer)
         event = PaymentEvent(event_id=f'local:{order_id}', order_id=order_id, amount=order['amount'], outcome='confirmed')
         payload = event.model_dump_json().encode()
-        return record_event(conn, payload, signature(conn, payload))
+        record_event(conn, payload, signature(conn, payload))
+        return order_json(owned_order(conn, order_id, ctx, req.buyer), ctx)
 
 
 @router.post('/orders/{order_id}/cancel')
-def cancel_order(order_id: str, req: BuyerRequest):
+def cancel_order(order_id: str, req: BuyerRequest, ctx: Ctx = Depends(admin)):
     with transaction() as conn:
         expire_orders(conn, time.time())
-        owned_order(conn, order_id, req.buyer)
+        owned_order(conn, order_id, ctx, req.buyer)
         conn.execute("UPDATE commerce_orders SET status='cancelled' WHERE id=? AND status='pending'", (order_id,))
-        return order_json(owned_order(conn, order_id, req.buyer))
+        return order_json(owned_order(conn, order_id, ctx, req.buyer), ctx)
 
 
 @router.post('/orders/{order_id}/refund-test')
-def refund_test(order_id: str, req: BuyerRequest):
+def refund_test(order_id: str, req: BuyerRequest, ctx: Ctx = Depends(admin)):
     with transaction() as conn:
-        order = owned_order(conn, order_id, req.buyer)
+        order = owned_order(conn, order_id, ctx, req.buyer)
         if order['status'] == 'refunded':
-            return order_json(order)
+            return order_json(order, ctx)
         if order['status'] != 'paid':
             raise HTTPException(409, 'billingRefundUnavailable')
         if order['kind'] == 'rights':
@@ -347,31 +336,35 @@ def refund_test(order_id: str, req: BuyerRequest):
                 raise HTTPException(409, 'billingRefundUnavailable')
         reverse(conn, 'payment:' + order_id, 'refund:' + order_id, order_id)
         conn.execute("UPDATE commerce_orders SET status='refunded' WHERE id=?", (order_id,))
-        return order_json(owned_order(conn, order_id, req.buyer))
+        record(ctx, 'commerce.refund', order_id, conn=conn)
+        return order_json(owned_order(conn, order_id, ctx, req.buyer), ctx)
 
 
 @router.patch('/grants/{grant_id}/sharing')
-def update_sharing(grant_id: str, req: ShareRequest):
+def update_sharing(grant_id: str, req: ShareRequest, ctx: Ctx = Depends(admin)):
     with transaction() as conn:
         changed = conn.execute("""UPDATE commerce_grants SET shared_price=? WHERE id=? AND buyer=?
-                                  AND right_type='ownership' AND revoked=0""", (req.price, grant_id, req.buyer)).rowcount
+                                  AND right_type='ownership' AND revoked=0""", (req.price, grant_id, buyer_id(ctx, req.buyer))).rowcount
         if not changed:
             raise HTTPException(409, 'billingSharingUnavailable')
-        return dict(conn.execute('SELECT * FROM commerce_grants WHERE id=?', (grant_id,)).fetchone())
+        grant = dict(conn.execute('SELECT * FROM commerce_grants WHERE id=?', (grant_id,)).fetchone())
+        grant['buyer'] = label(ctx, grant['buyer'])
+        return grant
 
 
 @router.put('/seats')
-def set_seats(req: SeatRequest):
+def set_seats(req: SeatRequest, ctx: Ctx = Depends(admin)):
     with transaction() as conn:
-        plan = active_plan(conn, 'workspace', time.time())
+        plan = active_plan(conn, ctx.workspace_id, time.time())
         ids = list(dict.fromkeys(req.device_ids))
         if not plan or len(ids) > plan['seats']:
             raise HTTPException(409, 'billingSeatsUnavailable')
         for device_id in ids:
-            if not conn.execute('SELECT 1 FROM devices WHERE id=? AND is_bound=1', (device_id,)).fetchone():
+            if not core.workspace_device(conn, ctx.workspace_id, device_id):
                 raise HTTPException(409, 'bound_device_not_found')
-        conn.execute("DELETE FROM commerce_seats WHERE buyer='workspace'")
-        conn.executemany("INSERT INTO commerce_seats VALUES('workspace',?)", ((item,) for item in ids))
+        conn.execute('DELETE FROM commerce_seats WHERE buyer=?', (ctx.workspace_id,))
+        conn.executemany('INSERT INTO commerce_seats(buyer,device_id,position) VALUES(?,?,?)',
+                         ((ctx.workspace_id, item, index) for index, item in enumerate(ids)))
         return {'device_ids': ids}
 
 
@@ -398,6 +391,7 @@ def authorize_playback(conn, device, works, command_id, now):
         raise HTTPException(409, 'billingSingleScreen')
     if not core.device_online(device, now) or 'billing_v1' not in json.loads(device['capabilities']):
         raise HTTPException(409, 'billingOnlineRequired')
+    buyer = device['workspace_id']
     artwork_id = paid[0]['id']
     asset = conn.execute('SELECT * FROM commerce_assets WHERE artwork_id=?', (artwork_id,)).fetchone()
     if not asset:
@@ -407,14 +401,14 @@ def authorize_playback(conn, device, works, command_id, now):
     plan_id = None
     reserve = 0
     if policy == 'license':
-        grant = next((item for item in active_grants(conn, artwork_id, now) if item['buyer'] == 'workspace'), None)
+        grant = next((item for item in active_grants(conn, artwork_id, now) if item['buyer'] == buyer), None)
         if not grant:
             raise HTTPException(409, 'billingLicenseRequired')
         expires = min(expires, grant['expires_at'] or expires)
         conn.execute('UPDATE commerce_grants SET used=1 WHERE id=?', (grant['id'],))
     elif policy == 'plan':
-        plan = active_plan(conn, 'workspace', now)
-        seats = conn.execute("SELECT device_id FROM commerce_seats WHERE buyer='workspace' ORDER BY rowid").fetchall()
+        plan = active_plan(conn, buyer, now)
+        seats = conn.execute('SELECT device_id FROM commerce_seats WHERE buyer=? ORDER BY position, device_id', (buyer,)).fetchall()
         if not plan or device['id'] not in [seat['device_id'] for seat in seats[:plan['seats']]]:
             raise HTTPException(409, 'billingSeatsUnavailable')
         expires = min(expires, plan['ends_at'])
@@ -422,10 +416,10 @@ def authorize_playback(conn, device, works, command_id, now):
         conn.execute('UPDATE commerce_subscriptions SET used=1 WHERE order_id=?', (plan_id,))
     else:
         reserve = rate * (PLAY_WINDOW // TICK if policy == 'meter_time' else 1)
-        post(conn, 'reserve:' + command_id, 'reserve', command_id, [(wallet('workspace'), -reserve), (f'reserve:{command_id}', reserve)])
+        post(conn, 'reserve:' + command_id, 'reserve', command_id, [(wallet(buyer), -reserve), (f'reserve:{command_id}', reserve)])
     conn.execute('''INSERT INTO commerce_allowances (command_id,device_id,artwork_id,buyer,policy,rate,remaining,ends_at,status,creator,subscription_id)
-                    VALUES(?,?,?,'workspace',?,?,?,?,'open',?,?)''',
-                 (command_id, device['id'], artwork_id, policy, rate, reserve, expires, asset['creator'], plan_id))
+                    VALUES(?,?,?,?,?,?,?,?,'open',?,?)''',
+                 (command_id, device['id'], artwork_id, buyer, policy, rate, reserve, expires, asset['creator'], plan_id))
     return {'access_until': expires, 'billing_tick': TICK}
 
 
@@ -450,7 +444,7 @@ def rate_playback(conn, device_id, message, now):
         post(conn, f'usage:{command_id}:{bucket}', 'usage', command_id,
              [(f'reserve:{command_id}', -amount), *royalties(amount, allowance['creator'])])
         conn.execute('UPDATE commerce_allowances SET remaining=remaining-? WHERE command_id=?', (amount, command_id))
-    conn.execute('INSERT INTO commerce_usage VALUES(?,?,?,?,?)', (command_id, bucket, TICK, amount, now))
+    conn.execute('INSERT INTO commerce_usage(command_id,bucket,seconds,charged,created_at) VALUES(?,?,?,?,?)', (command_id, bucket, TICK, amount, now))
     return True
 
 
@@ -461,12 +455,13 @@ def expire_allowances():
 
 
 @router.post('/subscription-pools/settle-test')
-def settle_pools():
+def settle_pools(ctx: Ctx = Depends(admin)):
     """Distribute elapsed pools by reported playback seconds with deterministic rounding."""
     settled = 0
     with transaction() as conn:
-        plans = conn.execute('''SELECT * FROM commerce_subscriptions s WHERE s.refunded=0 AND s.ends_at<=?
-                                AND NOT EXISTS(SELECT 1 FROM commerce_transfers t WHERE t.id='pool-settlement:'||s.order_id)''', (time.time()-TICK,)).fetchall()
+        plans = conn.execute('''SELECT * FROM commerce_subscriptions s WHERE s.refunded=0 AND s.ends_at<=? AND s.buyer IN (?,?)
+                                AND NOT EXISTS(SELECT 1 FROM commerce_transfers t WHERE t.id='pool-settlement:'||s.order_id)''',
+                             (time.time()-TICK, ctx.workspace_id, f'{ctx.workspace_id}:guest')).fetchall()
         for plan in plans:
             order_id = plan['order_id']
             account = f'pool:{order_id}'
@@ -490,10 +485,15 @@ def settle_pools():
 
 
 @router.get('/dashboard')
-def dashboard(buyer: Buyer = 'workspace', month: Optional[str] = None):
+def dashboard(buyer: Buyer = 'workspace', month: Optional[str] = None, ctx: Ctx = Depends(viewer)):
     if month is not None and not re.fullmatch(r'\d{4}-(?:0[1-9]|1[0-2])', month):
         raise HTTPException(422, 'validationError')
     month = month or datetime.now(timezone.utc).strftime('%Y-%m')
+    year, mon = int(month[:4]), int(month[5:])
+    month_start = datetime(year, mon, 1, tzinfo=timezone.utc).timestamp()
+    month_end = datetime(year + mon // 12, mon % 12 + 1, 1, tzinfo=timezone.utc).timestamp()
+    public = buyer
+    buyer = buyer_id(ctx, public)
     now = time.time()
     with transaction() as conn:
         expire_orders(conn, now)
@@ -505,25 +505,30 @@ def dashboard(buyer: Buyer = 'workspace', month: Optional[str] = None):
             if asset['policy'] == 'license':
                 for right in RIGHTS_PRICE:
                     try:
-                        offer_options.append(quote_right(conn, buyer, row['artwork_id'], right, now))
+                        offer_options.append(public_quote(ctx, quote_right(conn, buyer, row['artwork_id'], right, now)))
                     except HTTPException:
                         pass
             asset['offers'] = offer_options
             assets.append(asset)
-        orders = [order_json(row) for row in conn.execute('SELECT * FROM commerce_orders WHERE buyer=? ORDER BY created_at DESC LIMIT 40', (buyer,))]
-        grants = [dict(row) for row in conn.execute('''SELECT g.*,a.title_zh,a.title_en FROM commerce_grants g JOIN artworks a ON a.id=g.artwork_id
-                                                       WHERE g.buyer=? ORDER BY g.rowid DESC''', (buyer,))]
-        subscriptions = [dict(row) for row in conn.execute('SELECT * FROM commerce_subscriptions WHERE buyer=? ORDER BY starts_at DESC', (buyer,))]
+        orders = [order_json(row, ctx) for row in conn.execute('SELECT * FROM commerce_orders WHERE buyer=? ORDER BY created_at DESC LIMIT 40', (buyer,))]
+        grants = [{**dict(row), 'buyer': public} for row in conn.execute('''SELECT g.*,a.title_zh,a.title_en FROM commerce_grants g
+                                                       JOIN artworks a ON a.id=g.artwork_id JOIN commerce_orders o ON o.id=g.id
+                                                       WHERE g.buyer=? ORDER BY o.created_at DESC, g.id''', (buyer,))]
+        subscriptions = [{**dict(row), 'buyer': public} for row in conn.execute('SELECT * FROM commerce_subscriptions WHERE buyer=? ORDER BY starts_at DESC', (buyer,))]
         active = active_plan(conn, buyer, now)
-        seats = [row['device_id'] for row in conn.execute('SELECT device_id FROM commerce_seats WHERE buyer=? ORDER BY rowid', (buyer,))]
+        seats = [row['device_id'] for row in conn.execute('SELECT device_id FROM commerce_seats WHERE buyer=? ORDER BY position, device_id', (buyer,))]
         entries = [dict(row) for row in conn.execute('''SELECT t.id,t.kind,t.reference,t.created_at,e.amount FROM commerce_entries e
-                                                        JOIN commerce_transfers t ON t.id=e.transfer_id WHERE account=? ORDER BY t.rowid DESC LIMIT 40''', (wallet(buyer),))]
-        earnings = [dict(row) for row in conn.execute('''SELECT account,SUM(amount) AS amount FROM commerce_entries e JOIN commerce_transfers t ON t.id=e.transfer_id
-                                                         WHERE account LIKE 'royalty:%' AND strftime('%Y-%m',t.created_at,'unixepoch')=? GROUP BY account ORDER BY account''', (month,))]
+                                                        JOIN commerce_transfers t ON t.id=e.transfer_id WHERE account=? ORDER BY t.created_at DESC, t.id DESC LIMIT 40''', (wallet(buyer),))]
+        # Own royalty accounts plus the shared demo creator; other workspaces' earnings stay private.
+        accounts = (f'royalty:{ctx.workspace_id}', f'royalty:{ctx.workspace_id}:guest', 'royalty:studio')
+        earnings = [{'account': label_account(ctx, row['account']), 'amount': row['amount']} for row in conn.execute(
+            '''SELECT account,SUM(amount) AS amount FROM commerce_entries e JOIN commerce_transfers t ON t.id=e.transfer_id
+               WHERE account IN (?,?,?) AND t.created_at>=? AND t.created_at<? GROUP BY account ORDER BY account''',
+            (*accounts, month_start, month_end))]
         usage = [dict(row) for row in conn.execute('''SELECT u.*, a.artwork_id,a.device_id,a.policy FROM commerce_usage u JOIN commerce_allowances a ON a.command_id=u.command_id
-                                                      WHERE a.buyer=? ORDER BY u.created_at DESC LIMIT 30''', (buyer,))]
+                                                      WHERE a.buyer=? ORDER BY u.created_at DESC, u.bucket DESC LIMIT 30''', (buyer,))]
         return {'mode': 'sandbox', 'balance': balance(conn, wallet(buyer)), 'assets': assets, 'orders': orders, 'grants': grants,
-                'subscriptions': subscriptions, 'active_plan': dict(active) if active else None, 'seats': seats, 'ledger': entries,
+                'subscriptions': subscriptions, 'active_plan': {**dict(active), 'buyer': public} if active else None, 'seats': seats, 'ledger': entries,
                 'usage': usage, 'earnings': earnings, 'month': month,
                 'plans': [{'id': key, 'amount': v[0], 'days': v[1], 'seats': v[2]} for key, v in PLANS.items()]}
 
