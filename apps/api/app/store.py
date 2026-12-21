@@ -51,6 +51,14 @@ def product_out(row) -> dict:
     return data
 
 
+def public_product(row) -> dict:
+    """The buyer-facing product: prototypes say so instead of advertising stock they cannot ship."""
+    data = product_out(row)
+    if data['concept']:
+        data['stock'] = 'concept'
+    return data
+
+
 def order_out(row, staff: bool = False) -> dict:
     data = {k: row[k] for k in ORDER_FIELDS}
     if staff:
@@ -65,7 +73,7 @@ def products():
     """Public: the frames on sale, in display order. Prices in fen (1/100 CNY)."""
     with core.db() as conn:
         rows = conn.execute('SELECT * FROM store_products WHERE active=1 ORDER BY sort, created_at').fetchall()
-    return {'currency': 'CNY', 'items': [product_out(r) for r in rows]}
+    return {'currency': 'CNY', 'items': [public_product(r) for r in rows]}
 
 
 @router.get('/products/{product_id}')
@@ -74,7 +82,7 @@ def product(product_id: str):
         row = conn.execute('SELECT * FROM store_products WHERE id=? AND active=1', (product_id,)).fetchone()
     if not row:
         raise HTTPException(404, 'product_not_found')
-    return product_out(row)
+    return public_product(row)
 
 
 # ---------------------------------------------------------------- trial registrations

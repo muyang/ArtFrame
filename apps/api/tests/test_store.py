@@ -26,6 +26,7 @@ def test_frames_on_sale_are_public_and_managed_in_the_console(client):
     assert listed['currency'] == 'CNY' and [p['id'] for p in listed['items']] == ['fr_156', 'fr_156_wall4']
     assert listed['items'][0]['price_cents'] == 129900 and listed['items'][1]['panels'] == 4
     assert all(p['concept'] for p in listed['items'])                         # starter line-up is a concept, not stock
+    assert all(p['stock'] == 'concept' for p in listed['items'])              # and the public API never says "in stock"
 
     created = client.post(f'{V1}/admin/products', json=PRODUCT)
     assert created.status_code == 201, created.text
