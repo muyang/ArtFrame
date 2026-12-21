@@ -10,6 +10,7 @@ migration: append a new one.
 """
 from __future__ import annotations
 
+import json
 import secrets
 import sys
 import time
@@ -698,6 +699,59 @@ def m017_categories_and_ai(conn) -> None:
     conn.script([f'CREATE TABLE IF NOT EXISTS artist_media (name TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at {F} NOT NULL)'])
 
 
+def m018_concept_store(conn) -> None:
+    """Sellable prototypes, trial registrations, pilot membership prices and the 2027 image model.
+
+    The four shop items are concept prototypes, not stock: they are shown, priced for the console and
+    can accept trial registrations, but cannot take an order. The membership plans are made purchasable
+    at the pilot prices from the December 2026 review (CNY 49/month, CNY 499/year). The old image
+    model is replaced before its OpenAI retirement date of 2027-02-10.
+    """
+    add_column(conn, 'store_products', 'concept', 'INTEGER NOT NULL DEFAULT 0')
+    conn.script([f'''CREATE TABLE IF NOT EXISTS store_trials (
+          id TEXT PRIMARY KEY,
+          product_id TEXT NOT NULL REFERENCES store_products(id) ON DELETE CASCADE,
+          name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '',
+          city TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+          ref_code TEXT NOT NULL DEFAULT '', created_at {F} NOT NULL,
+          UNIQUE(product_id, email))''',
+        'CREATE INDEX IF NOT EXISTS store_trials_by_created ON store_trials(created_at)'])
+
+    now = time.time()
+    # The whole current line-up is at proof-of-concept stage. An administrator can clear this per product
+    # once a batch has passed the delivery, cost and support gates.
+    conn.execute('UPDATE store_products SET concept=1')
+    conn.execute("UPDATE store_products SET name_zh=REPLACE(name_zh,'ArtFrame','Miowl ArtFrame') WHERE name_zh LIKE 'ArtFrame%'")
+    conn.execute("UPDATE store_products SET name_en=REPLACE(name_en,'ArtFrame','Miowl ArtFrame') WHERE name_en LIKE 'ArtFrame%'")
+    # The 8-inch model claimed both a 4:3 panel and a 1920x1920 pixel count. Until the panel is verified
+    # and a factory specification is attached, the resolution is deliberately left as "to be confirmed".
+    conn.execute("""UPDATE store_products
+                    SET specs_zh=REPLACE(specs_zh,'1920 × 1920（4:3）','待确认（4:3 画幅）'),
+                        specs_en=REPLACE(specs_en,'1920 × 1920 (4:3)','to be confirmed (4:3)')
+                    WHERE specs_zh LIKE '%1920 × 1920（4:3）%' OR specs_en LIKE '%1920 × 1920 (4:3)%'""")
+    # The platform's own showcase works should use the same brand name.
+    conn.execute("UPDATE artworks SET creator='Miowl ArtFrame Studio' WHERE creator='ArtFrame Studio'")
+
+    # The plans existed but were hidden in production (placeholder prices), so the public list was empty.
+    # These are the 90-day test prices, not a final price list.
+    conn.execute("UPDATE member_plans SET active=1, days=30, price_cents=4900, updated_at=? WHERE id='plan_month'", (now,))
+    conn.execute("UPDATE member_plans SET active=1, days=365, price_cents=49900, updated_at=? WHERE id='plan_year'", (now,))
+
+    # Image models saved by an administrator override the code default. Move any saved gpt-image-2
+    # configuration to its published successor now rather than letting studio jobs fail in February.
+    row = conn.execute("SELECT value FROM platform_settings WHERE key='ai_services'").fetchone()
+    if row:
+        try:
+            saved = json.loads(row['value'])
+        except (TypeError, ValueError):
+            saved = None
+        image = saved.get('image') if isinstance(saved, dict) else None
+        if isinstance(image, dict) and image.get('model') in ('gpt-image-2', 'gpt-image-2-2026-04-21'):
+            image['model'] = 'gpt-image-2.6-sunburst'
+            conn.execute("UPDATE platform_settings SET value=?, updated_at=? WHERE key='ai_services'",
+                         (json.dumps(saved, ensure_ascii=False), now))
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -716,6 +770,7 @@ MIGRATIONS = [
     (15, 'member_and_legal_pages', m015_member_and_legal_pages),
     (16, 'collecting_and_fit', m016_collecting_and_fit),
     (17, 'categories_and_ai', m017_categories_and_ai),
+    (18, 'concept_store', m018_concept_store),
 ]
 
 

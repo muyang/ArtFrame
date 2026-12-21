@@ -6,6 +6,9 @@
 There is no online payment in the pilot. An order is a request at the listed price; the team contacts the buyer to
 take payment and arrange delivery, then moves the order new -> confirmed -> shipped (with tracking) -> delivered.
 Buyers may cancel while an order is still new; administrators may cancel until it ships.
+
+Products marked `concept` are prototypes: the buyer website can show them and take a trial registration, but an
+order is refused. This keeps a concept catalogue honest until a batch has a cost, a delivery date and a support plan.
 """
 from __future__ import annotations
 
@@ -22,7 +25,7 @@ from pydantic import BaseModel, Field
 
 from . import growth
 from . import main as core
-from .auth import Ctx, audit, authenticated, create_workspace, limiter, platform_admin, platform_record
+from .auth import EMAIL as EMAIL_RE, Ctx, audit, authenticated, client_ip, create_workspace, limiter, platform_admin, platform_record
 
 router = APIRouter(tags=['Store'])
 admin = APIRouter(tags=['Admin portal'])
@@ -36,7 +39,7 @@ TRANSITIONS = {'new': {'confirmed', 'cancelled'}, 'confirmed': {'shipped', 'canc
                'delivered': set(), 'cancelled': set()}
 STAMP = {'confirmed': 'confirmed_at', 'shipped': 'shipped_at', 'delivered': 'delivered_at', 'cancelled': 'cancelled_at'}
 PRODUCT_FIELDS = ('id', 'name_zh', 'name_en', 'summary_zh', 'summary_en', 'specs_zh', 'specs_en', 'price_cents', 'aspect',
-                  'orientation', 'panels', 'finish', 'stock', 'active', 'sort', 'updated_at')
+                  'orientation', 'panels', 'finish', 'stock', 'concept', 'active', 'sort', 'updated_at')
 ORDER_FIELDS = ('id', 'number', 'product_id', 'product_name_zh', 'product_name_en', 'unit_price_cents', 'quantity', 'total_cents',
                 'contact_name', 'phone', 'address', 'note', 'status', 'tracking', 'cancelled_by', 'created_at', 'updated_at',
                 'confirmed_at', 'shipped_at', 'delivered_at', 'cancelled_at')
@@ -44,7 +47,7 @@ ORDER_FIELDS = ('id', 'number', 'product_id', 'product_name_zh', 'product_name_e
 
 def product_out(row) -> dict:
     data = {k: row[k] for k in PRODUCT_FIELDS}
-    data['active'] = bool(data['active'])
+    data['active'], data['concept'] = bool(data['active']), bool(data['concept'])
     return data
 
 
@@ -72,6 +75,55 @@ def product(product_id: str):
     if not row:
         raise HTTPException(404, 'product_not_found')
     return product_out(row)
+
+
+# ---------------------------------------------------------------- trial registrations
+
+class TrialRequest(BaseModel):
+    product_id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=80)
+    email: str = Field(min_length=3, max_length=254)
+    phone: str = Field(default='', max_length=30)
+    city: str = Field(default='', max_length=80)
+    note: str = Field(default='', max_length=1000)
+
+
+TRIAL_FIELDS = ('id', 'product_id', 'name', 'email', 'phone', 'city', 'note', 'ref_code', 'created_at')
+
+
+def trial_out(row, staff: bool = False) -> dict:
+    data = {k: row[k] for k in TRIAL_FIELDS}
+    if staff:
+        data.update(product_name_zh=row['product_name_zh'], product_name_en=row['product_name_en'])
+    return data
+
+
+@router.post('/trials', status_code=201)
+def register_trial(req: TrialRequest, request: Request):
+    """Public: register interest in trying a concept prototype. Nothing is ordered, charged, shipped or reserved."""
+    name, email = req.name.strip(), req.email.strip().lower()
+    if not name:
+        raise HTTPException(422, 'contact_required')
+    if not EMAIL_RE.fullmatch(email):
+        raise HTTPException(422, 'invalid_email')
+    limiter.hit('store-trial:' + client_ip(request), 20, 3600)
+    now = time.time()
+    with core.db() as conn:
+        item = conn.execute('SELECT id, concept FROM store_products WHERE id=? AND active=1', (req.product_id,)).fetchone()
+        if not item:
+            raise HTTPException(404, 'product_not_found')
+        if not item['concept']:
+            raise HTTPException(409, 'trial_not_open')
+        ref = growth.ref_of(conn, request)
+        conn.execute('''INSERT INTO store_trials(id,product_id,name,email,phone,city,note,ref_code,created_at)
+                        VALUES(?,?,?,?,?,?,?,?,?)
+                        ON CONFLICT(product_id,email) DO UPDATE SET
+                          name=excluded.name, phone=excluded.phone, city=excluded.city, note=excluded.note,
+                          ref_code=excluded.ref_code''',
+                     ('tri_' + secrets.token_hex(10), item['id'], name, email, req.phone.strip(), req.city.strip(),
+                      req.note.strip(), ref, now))
+        row = conn.execute('SELECT * FROM store_trials WHERE product_id=? AND email=?', (item['id'], email)).fetchone()
+    return trial_out(row)
 
 
 # ---------------------------------------------------------------- buyer orders
@@ -111,6 +163,8 @@ def place_order(req: OrderRequest, request: Request, ctx: Ctx = Depends(authenti
         item = conn.execute('SELECT * FROM store_products WHERE id=? AND active=1', (req.product_id,)).fetchone()
         if not item:
             raise HTTPException(404, 'product_not_found')
+        if item['concept']:
+            raise HTTPException(409, 'concept_only')
         if item['stock'] == 'sold_out':
             raise HTTPException(409, 'product_sold_out')
         open_orders = conn.execute("SELECT COUNT(*) FROM store_orders WHERE user_id=? AND status='new'", (ctx.user_id,)).fetchone()[0]
@@ -175,6 +229,7 @@ class ProductRequest(BaseModel):
     panels: int = Field(default=1, ge=1, le=16)
     finish: Literal['black', 'white', 'walnut', 'oak'] = 'black'
     stock: Stock = 'in_stock'
+    concept: bool = True  # a new product is a prototype until an administrator opens orders for it
     active: bool = True
     sort: int = Field(default=0, ge=0, le=1000)
 
@@ -184,10 +239,11 @@ def product_values(req: ProductRequest) -> tuple:
     if not all(names):
         raise HTTPException(422, 'name_required')
     return (*names, req.summary_zh.strip(), req.summary_en.strip(), req.specs_zh.strip(), req.specs_en.strip(), req.price_cents,
-            req.aspect, req.orientation, req.panels, req.finish, req.stock, int(req.active), req.sort)
+            req.aspect, req.orientation, req.panels, req.finish, req.stock, int(req.concept), int(req.active), req.sort)
 
 
-PRODUCT_COLUMNS = 'name_zh,name_en,summary_zh,summary_en,specs_zh,specs_en,price_cents,aspect,orientation,panels,finish,stock,active,sort'
+PRODUCT_COLUMNS = ('name_zh,name_en,summary_zh,summary_en,specs_zh,specs_en,price_cents,aspect,orientation,panels,finish,stock,'
+                   'concept,active,sort')
 
 
 @admin.get('/products')
@@ -199,12 +255,53 @@ def all_products(ctx: Ctx = Depends(platform_admin)):
     return [{**product_out(r), 'orders': r['orders']} for r in rows]
 
 
+TRIAL_SQL = '''SELECT t.*, p.name_zh AS product_name_zh, p.name_en AS product_name_en
+               FROM store_trials t JOIN store_products p ON p.id=t.product_id'''
+
+
+@admin.get('/trials')
+def trials(q: str = '', limit: int = 200, offset: int = 0, ctx: Ctx = Depends(platform_admin)):
+    """People who asked to try a concept prototype, newest first."""
+    limit, offset = max(1, min(limit, 500)), max(0, offset)
+    where, params = '', []
+    if q.strip():
+        like = f'%{q.strip().lower()}%'
+        where = (' WHERE LOWER(t.name) LIKE ? OR LOWER(t.email) LIKE ? OR t.phone LIKE ? OR LOWER(t.city) LIKE ?'
+                 ' OR LOWER(p.name_en) LIKE ?')
+        params = [like, like, like, like, like]
+    with core.db() as conn:
+        total = conn.execute('SELECT COUNT(*) FROM store_trials t JOIN store_products p ON p.id=t.product_id' + where, params).fetchone()[0]
+        rows = conn.execute(f'{TRIAL_SQL}{where} ORDER BY t.created_at DESC LIMIT ? OFFSET ?', (*params, limit, offset)).fetchall()
+    return {'total': total, 'items': [trial_out(r, staff=True) for r in rows]}
+
+
+@admin.get('/trials.csv')
+def trials_csv(q: str = '', ctx: Ctx = Depends(platform_admin)):
+    where, params = '', []
+    if q.strip():
+        like = f'%{q.strip().lower()}%'
+        where = (' WHERE LOWER(t.name) LIKE ? OR LOWER(t.email) LIKE ? OR t.phone LIKE ? OR LOWER(t.city) LIKE ?'
+                 ' OR LOWER(p.name_en) LIKE ?')
+        params = [like, like, like, like, like]
+    with core.db() as conn:
+        rows = conn.execute(f'{TRIAL_SQL}{where} ORDER BY t.created_at DESC', params).fetchall()
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(['id', 'created', 'product', 'name', 'email', 'phone', 'city', 'note', 'campaign'])
+    for row in rows:
+        writer.writerow([row['id'], time.strftime('%Y-%m-%d %H:%M', time.localtime(row['created_at'])), row['product_name_zh'],
+                         row['name'], row['email'], row['phone'], row['city'], row['note'], row['ref_code']])
+    platform_record(ctx, 'store.trials_exported', 'all', {'rows': len(rows)})
+    return Response('﻿' + out.getvalue(), media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': 'attachment; filename="artframe-trials.csv"'})
+
+
 @admin.post('/products', status_code=201)
 def create_product(req: ProductRequest, ctx: Ctx = Depends(platform_admin)):
     values, now = product_values(req), time.time()
     product_id = 'fr_' + secrets.token_hex(6)
     with core.db() as conn:
-        conn.execute(f'INSERT INTO store_products(id,{PRODUCT_COLUMNS},created_at,updated_at) VALUES(?,{",".join("?" * 14)},?,?)',
+        conn.execute(f'INSERT INTO store_products(id,{PRODUCT_COLUMNS},created_at,updated_at) VALUES(?,{",".join("?" * 15)},?,?)',
                      (product_id, *values, now, now))
         platform_record(ctx, 'store.product_created', product_id, {'name': values[1], 'price_cents': req.price_cents}, conn=conn)
         row = conn.execute('SELECT * FROM store_products WHERE id=?', (product_id,)).fetchone()

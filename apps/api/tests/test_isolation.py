@@ -38,6 +38,7 @@ PUBLIC = {
     ('GET', '/studio/media/{name}'),                                                          # checks the caller itself
     ('GET', '/showcase'), ('GET', '/showcase/media/{artwork_id}.jpg'),                             # the public homepage
     ('GET', '/store/products'), ('GET', '/store/products/{product_id}'),
+    ('POST', '/store/trials'),                                                                # concept prototype trial registration
     ('GET', '/website'), ('GET', '/website/assets/{file}'),
     ('GET', '/membership/plans'), ('GET', '/seo'), ('POST', '/track/visit'), ('GET', '/categories'),
     ('POST', '/commerce/sandbox/webhook'),                                                   # signed with the sandbox secret

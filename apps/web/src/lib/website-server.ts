@@ -45,7 +45,7 @@ export type Seo = {site_url: string; indexing: boolean; keywords_zh: string; key
   ai_crawlers: 'allow' | 'disallow'; llms_txt: boolean; organization: {name: string; legal_name: string; founded: string; region: string; same_as: string[]};
   facts_zh: string; facts_en: string; qa: {q_zh: string; a_zh: string; q_en: string; a_en: string}[]};
 const SEO_DEFAULT: Seo = {site_url: '', indexing: true, keywords_zh: '', keywords_en: '', og_image: '', verification: {google: '', bing: '', baidu: ''}, ai_crawlers: 'allow', llms_txt: true,
-  organization: {name: 'ArtFrame', legal_name: '', founded: '', region: '', same_as: []}, facts_zh: '', facts_en: '', qa: []};
+  organization: {name: 'Miowl ArtFrame', legal_name: '', founded: '', region: '', same_as: []}, facts_zh: '', facts_en: '', qa: []};
 let seoCache: {at: number; value: Seo} = {at: 0, value: SEO_DEFAULT};
 
 export async function getSeo(): Promise<Seo> {

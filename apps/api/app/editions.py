@@ -130,7 +130,7 @@ def certificate(request_id: str, ctx: Ctx = Depends(viewer)):
     return {'certificate_no': row['number'], 'work_id': row['artwork_id'], 'title_zh': row['title_zh'], 'title_en': row['title_en'],
             'artist': row['creator'], 'edition_no': row['edition_no'], 'edition_size': row['edition_size'], 'collector': home,
             'acquired_at': row['decided_at'], 'width': row['width'], 'height': row['height'], 'sha256': row['checksum'],
-            'image_url': row['image_url'], 'ai_use': row['ai_use'], 'issued_at': time.time(), 'issuer': 'ArtFrame'}
+            'image_url': row['image_url'], 'ai_use': row['ai_use'], 'issued_at': time.time(), 'issuer': 'Miowl ArtFrame'}
 
 
 # ---------------------------------------------------------------- console: requests

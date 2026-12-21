@@ -180,11 +180,16 @@ function Products({block}: {block: Block}) {
   const works = useShowcase() || [];
   const chosen: string[] = block.show || [];
   const products = !all ? null : chosen.length ? chosen.map(id => all.find(p => p.id === id)).filter((p): p is Product => Boolean(p)) : all;
-  const buy = (p: Product) => p.stock === 'sold_out'
-    ? <button className="store-button" disabled>{t('stock_sold_out')}</button>
-    : <a className="store-button primary" href={`/${locale}/buy?product=${encodeURIComponent(p.id)}`}>{t(p.stock === 'preorder' ? 'framesPreorder' : 'framesBuy')}<ArrowRight size={17}/></a>;
-  const price = (p: Product) => <p className="product-price"><strong>{formatMoney(locale, p.price_cents)}</strong>
-    <span className={`stock stock-${p.stock}`}>{t(`stock_${p.stock}`)}</span></p>;
+  const buy = (p: Product) => p.concept
+    ? <a className="store-button primary" href={`/${locale}/buy?product=${encodeURIComponent(p.id)}`}>{t('framesTrial')}<ArrowRight size={17}/></a>
+    : p.stock === 'sold_out'
+      ? <button className="store-button" disabled>{t('stock_sold_out')}</button>
+      : <a className="store-button primary" href={`/${locale}/buy?product=${encodeURIComponent(p.id)}`}>{t(p.stock === 'preorder' ? 'framesPreorder' : 'framesBuy')}<ArrowRight size={17}/></a>;
+  const price = (p: Product) => p.concept
+    ? <p className="product-price"><span className="stock stock-concept">{t('stock_concept')}</span>
+      <span className="product-concept-price">{t('framesConceptPrice')}</span></p>
+    : <p className="product-price"><strong>{formatMoney(locale, p.price_cents)}</strong>
+      <span className={`stock stock-${p.stock}`}>{t(`stock_${p.stock}`)}</span></p>;
   return <Section block={block} className={`layout-${block.layout || 'list'}`}>
     <Head block={block}/>
     {!products ? <p className="store-empty">{t('loading')}</p>
@@ -195,7 +200,7 @@ function Products({block}: {block: Block}) {
           <FrameMockup product={p} works={works} offset={i * 3}/>
           <h3>{pick(locale, p.name_zh, p.name_en)}</h3>
           <p className="product-summary">{pick(locale, p.summary_zh, p.summary_en)}</p>
-          {price(p)}{buy(p)}
+          {price(p)}{buy(p)}{p.concept && <p className="product-concept-note">{t('productConceptSpecs')}</p>}
         </article>)}</div>
         : <div className="product-list">{products.map((p, i) => {
           const specs = block.showSpecs ? specLines(pick(locale, p.specs_zh, p.specs_en)) : [];
@@ -206,6 +211,7 @@ function Products({block}: {block: Block}) {
               <p className="product-summary">{pick(locale, p.summary_zh, p.summary_en)}</p>
               {price(p)}{buy(p)}
               {specs.length > 0 && <dl className="product-specs">{specs.map(([label, value], k) => <div key={k}>{label && <dt>{label}</dt>}<dd>{value}</dd></div>)}</dl>}
+              {p.concept && <p className="product-concept-note">{t('productConceptSpecs')}</p>}
             </div>
           </article>;
         })}</div>}

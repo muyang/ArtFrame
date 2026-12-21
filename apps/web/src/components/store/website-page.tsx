@@ -15,7 +15,7 @@ export async function websiteMetadata(slug: string, locale: string): Promise<Met
   const [{site, pages}, seo] = await Promise.all([getWebsite(), getSeo()]);
   const page = pages[slug];
   if (!page) return {};
-  const brand = site.brand.name || 'ArtFrame';
+  const brand = site.brand.name || 'Miowl ArtFrame';
   const title = tx(page.title, locale);
   const fullTitle = slug === 'home' ? tx(site.seo.title, locale) || title || brand : title ? `${title} · ${brand}` : brand;
   const description = tx(page.description, locale) || tx(site.seo.description, locale) || undefined;
@@ -39,7 +39,7 @@ export async function websiteMetadata(slug: string, locale: string): Promise<Met
   };
 }
 
-type ProductRow = {id: string; name_zh: string; name_en: string; summary_zh: string; summary_en: string; price_cents: number; stock: string};
+type ProductRow = {id: string; name_zh: string; name_en: string; summary_zh: string; summary_en: string; price_cents: number; stock: string; concept?: boolean};
 
 /** schema.org data that search engines and AI answer engines read: who we are, what we sell, the questions we answer. */
 async function structuredData(slug: string, locale: string, page: PageDoc, brand: string, seo: Seo): Promise<object[]> {
@@ -53,11 +53,16 @@ async function structuredData(slug: string, locale: string, page: PageDoc, brand
   }
   if (slug === 'frames') {
     const products = await apiJson<{currency: string; items: ProductRow[]}>('/store/products');
-    for (const p of products?.items || []) data.push({'@context': 'https://schema.org', '@type': 'Product', name: zh ? p.name_zh : p.name_en,
-      description: zh ? p.summary_zh : p.summary_en, brand: {'@type': 'Brand', name: brand},
-      offers: {'@type': 'Offer', price: (p.price_cents / 100).toFixed(2), priceCurrency: products?.currency || 'CNY',
+    for (const p of products?.items || []) {
+      const item: Record<string, unknown> = {'@context': 'https://schema.org', '@type': 'Product', name: zh ? p.name_zh : p.name_en,
+        description: zh ? p.summary_zh : p.summary_en, brand: {'@type': 'Brand', name: brand}};
+      // A concept prototype has no price or availability to advertise. Search engines should not treat
+      // a trial registration as a purchasable offer.
+      if (!p.concept) item.offers = {'@type': 'Offer', price: (p.price_cents / 100).toFixed(2), priceCurrency: products?.currency || 'CNY',
         availability: `https://schema.org/${p.stock === 'sold_out' ? 'OutOfStock' : p.stock === 'preorder' ? 'PreOrder' : 'InStock'}`,
-        ...(base ? {url: `${base}/${locale}/buy?product=${p.id}`} : {})}});
+        ...(base ? {url: `${base}/${locale}/buy?product=${p.id}`} : {})};
+      data.push(item);
+    }
   }
   if (slug === 'help') {
     const asked = page.blocks.filter(b => b.type === 'faq' && !b.hidden).flatMap(b => (b.items || []) as {q: unknown; a: unknown}[])
@@ -75,7 +80,7 @@ export default async function WebsitePage({slug}: {slug: string}) {
   const [{site, pages}, seo] = await Promise.all([getWebsite(), getSeo()]);
   const page = pages[slug];
   if (!page) notFound();
-  const data = await structuredData(slug, locale, page, site.brand.name || 'ArtFrame', seo);
+  const data = await structuredData(slug, locale, page, site.brand.name || 'Miowl ArtFrame', seo);
   return <WebsiteProvider site={site}>
     {data.map((item, index) => <script key={index} type="application/ld+json" dangerouslySetInnerHTML={{__html: JSON.stringify(item).replace(/</g, '\\u003c')}}/>)}
     <StorePage page={page} slug={slug}/>

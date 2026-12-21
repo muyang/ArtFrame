@@ -136,7 +136,7 @@ def test_renewal_is_requested_by_the_member_and_confirmed_by_an_administrator(cl
     request = other.post(f'{V1}/membership/renewals', json={'plan_id': 'plan_year', 'note': 'Paid by transfer'})
     assert request.status_code == 201, request.text
     renewal = request.json()
-    assert renewal['status'] == 'pending' and renewal['days'] == 365 and renewal['price_cents'] == 29900 and renewal['number'].startswith('M')
+    assert renewal['status'] == 'pending' and renewal['days'] == 365 and renewal['price_cents'] == 49900 and renewal['number'].startswith('M')
     assert 'user_id' not in renewal
     assert other.post(f'{V1}/membership/renewals', json={'plan_id': 'plan_month'}).json()['detail'] == 'renewal_pending'
     assert other.get(f'{V1}/membership').json()['member_until'] == until            # nothing changes until it is confirmed
@@ -154,7 +154,7 @@ def test_renewal_is_requested_by_the_member_and_confirmed_by_an_administrator(cl
     assert abs(after['member_until'] - (until + 365 * DAY)) < 1 and after['days_left'] == 730     # added to what was left
     assert after['renewals'][0]['status'] == 'confirmed' and after['renewals'][0]['payment_reference'] == 'WX-20261219-01'
     assert [e['kind'] for e in after['events']] == ['renewal', 'activation']
-    assert client.get(f'{V1}/admin/member-renewals', params={'status': 'confirmed'}).json()['confirmed_cents'] == 29900
+    assert client.get(f'{V1}/admin/member-renewals', params={'status': 'confirmed'}).json()['confirmed_cents'] == 49900
 
 
 def test_renewal_after_the_end_counts_from_the_day_it_is_confirmed(client, other):

@@ -12,11 +12,20 @@ PRODUCT = {'name_zh': '测试相框', 'name_en': 'Test frame', 'summary_zh': '�
            'stock': 'in_stock', 'active': True, 'sort': 5}
 
 
+def sale_product(client, **overrides):
+    """A product whose prototype gate is open, for tests that exercise the order flow."""
+    body = {**PRODUCT, 'name_zh': '在售测试相框', 'name_en': 'Sale test frame', 'price_cents': 129900, 'concept': False, **overrides}
+    response = client.post(f'{V1}/admin/products', json=body)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
 def test_frames_on_sale_are_public_and_managed_in_the_console(client):
     anon = TestClient(main.app)                                              # nobody signed in
     listed = anon.get(f'{V1}/store/products').json()
     assert listed['currency'] == 'CNY' and [p['id'] for p in listed['items']] == ['fr_156', 'fr_156_wall4']
     assert listed['items'][0]['price_cents'] == 129900 and listed['items'][1]['panels'] == 4
+    assert all(p['concept'] for p in listed['items'])                         # starter line-up is a concept, not stock
 
     created = client.post(f'{V1}/admin/products', json=PRODUCT)
     assert created.status_code == 201, created.text
@@ -37,11 +46,13 @@ def test_frames_on_sale_are_public_and_managed_in_the_console(client):
 
 
 def test_buyer_orders_at_the_listed_price_and_follows_it(client, other):
+    sale = sale_product(client)
+    order_request = {**ORDER, 'product_id': sale['id']}
     assert TestClient(main.app).post(f'{V1}/store/orders', json=ORDER, headers=CSRF).status_code == 401
-    assert other.post(f'{V1}/store/orders', json={**ORDER, 'quantity': 0}).status_code == 422
-    assert other.post(f'{V1}/store/orders', json={**ORDER, 'phone': 'call me'}).json()['detail'] == 'invalid_phone'
+    assert other.post(f'{V1}/store/orders', json={**order_request, 'quantity': 0}).status_code == 422
+    assert other.post(f'{V1}/store/orders', json={**order_request, 'phone': 'call me'}).json()['detail'] == 'invalid_phone'
 
-    placed = other.post(f'{V1}/store/orders', json={**ORDER, 'unit_price_cents': 1})
+    placed = other.post(f'{V1}/store/orders', json={**order_request, 'unit_price_cents': 1})
     assert placed.status_code == 201, placed.text
     order = placed.json()
     assert order['status'] == 'new' and order['number'].startswith('AF')
@@ -51,9 +62,9 @@ def test_buyer_orders_at_the_listed_price_and_follows_it(client, other):
     assert client.post(f"{V1}/store/orders/{order['id']}/cancel").status_code == 404
 
     # A later price change does not touch the placed order.
-    product = next(p for p in client.get(f'{V1}/admin/products').json() if p['id'] == 'fr_156')
+    product = next(p for p in client.get(f'{V1}/admin/products').json() if p['id'] == sale['id'])
     keys = ('name_zh', 'name_en', 'summary_zh', 'summary_en', 'specs_zh', 'specs_en', 'aspect', 'orientation', 'panels', 'finish', 'stock', 'active', 'sort')
-    client.put(f'{V1}/admin/products/fr_156', json={**{k: product[k] for k in keys}, 'price_cents': 99900})
+    client.put(f"{V1}/admin/products/{sale['id']}", json={**{k: product[k] for k in keys}, 'price_cents': 99900, 'concept': False})
     assert other.get(f'{V1}/store/orders').json()[0]['total_cents'] == 259800
 
     # Back office: work through it.
@@ -85,18 +96,49 @@ def test_buyer_orders_at_the_listed_price_and_follows_it(client, other):
 
 
 def test_order_guards(client, other):
-    first = other.post(f'{V1}/store/orders', json=ORDER).json()
+    sale = sale_product(client)
+    order_request = {**ORDER, 'product_id': sale['id']}
+    first = other.post(f'{V1}/store/orders', json=order_request).json()
     assert other.post(f"{V1}/store/orders/{first['id']}/cancel").json()['status'] == 'cancelled'
     for _ in range(3):
-        assert other.post(f'{V1}/store/orders', json=ORDER).status_code == 201
-    assert other.post(f'{V1}/store/orders', json=ORDER).json()['detail'] == 'too_many_open_orders'
+        assert other.post(f'{V1}/store/orders', json=order_request).status_code == 201
+    assert other.post(f'{V1}/store/orders', json=order_request).json()['detail'] == 'too_many_open_orders'
 
-    product = client.post(f'{V1}/admin/products', json={**PRODUCT, 'stock': 'sold_out'}).json()
+    product = client.post(f'{V1}/admin/products', json={**PRODUCT, 'stock': 'sold_out', 'concept': False}).json()
     assert client.post(f'{V1}/store/orders', json={**ORDER, 'product_id': product['id']}).json()['detail'] == 'product_sold_out'
     assert client.post(f'{V1}/store/orders', json={**ORDER, 'product_id': 'nope'}).json()['detail'] == 'product_not_found'
-    assert client.delete(f'{V1}/admin/products/fr_156').json()['detail'] == 'product_has_orders'
+    assert client.delete(f"{V1}/admin/products/{sale['id']}").json()['detail'] == 'product_has_orders'
     cancelled = client.patch(f"{V1}/admin/orders/{other.get(f'{V1}/store/orders').json()[0]['id']}", json={'status': 'cancelled'}).json()
     assert cancelled['cancelled_by'] == 'admin'
+
+
+def test_concept_prototypes_take_trial_registrations_not_orders(client):
+    """The public catalogue is a prototype line-up: register to try, but never place an order or pay."""
+    anon = TestClient(main.app)
+    assert anon.post(f'{V1}/store/orders', json=ORDER, headers=CSRF).status_code == 401
+    assert client.post(f'{V1}/store/orders', json=ORDER).json()['detail'] == 'concept_only'
+
+    trial = {'product_id': 'fr_156', 'name': 'Wang Fang', 'email': 'wang@example.com', 'phone': '+86 138-0000-1234',
+             'city': 'Shanghai', 'note': 'Living room, worried about glare'}
+    first = client.post(f'{V1}/store/trials', json=trial)
+    assert first.status_code == 201, first.text
+    saved = first.json()
+    assert saved['product_id'] == 'fr_156' and saved['email'] == 'wang@example.com' and saved['name'] == 'Wang Fang'
+    # The same email asks again: one lead, with the latest details, not a duplicate.
+    again = client.post(f'{V1}/store/trials', json={**trial, 'city': 'Hangzhou'}).json()
+    assert again['id'] == saved['id'] and again['city'] == 'Hangzhou'
+    assert client.post(f'{V1}/store/trials', json={**trial, 'email': 'not an email'}).json()['detail'] == 'invalid_email'
+    assert client.post(f'{V1}/store/trials', json={**trial, 'name': ' '}).json()['detail'] == 'contact_required'
+    assert client.post(f'{V1}/store/trials', json={**trial, 'product_id': 'nope'}).json()['detail'] == 'product_not_found'
+    sale = sale_product(client)
+    assert client.post(f'{V1}/store/trials', json={**trial, 'product_id': sale['id']}).json()['detail'] == 'trial_not_open'
+    listed = client.get(f'{V1}/admin/trials').json()
+    assert listed['total'] == 1 and listed['items'][0]['email'] == 'wang@example.com'
+    assert client.get(f'{V1}/admin/trials', params={'q': 'hangzhou'}).json()['total'] == 1
+    csv = client.get(f'{V1}/admin/trials.csv').text
+    assert 'wang@example.com' in csv and 'Hangzhou' in csv
+    assert anon.get(f'{V1}/admin/trials').status_code == 401
+    assert 'store.trials_exported' in [e['action'] for e in client.get(f'{V1}/admin/audit', params={'scope': 'all'}).json()]
 
 
 def test_back_office_apis_only_answer_the_console_origin(client, monkeypatch):

@@ -150,7 +150,7 @@ def test_the_administrator_runs_the_platform_and_nothing_else(client, tmp_path):
     reviews = admin.get(f'{V1}/admin/reviews').json()
     assert sorted(w['id'] for w in reviews) == ['art_test_dunes', 'art_test_snow']
     renewals = admin.get(f'{V1}/admin/member-renewals').json()
-    assert renewals['counts']['pending'] == 1 and renewals['counts']['confirmed'] == 1 and renewals['confirmed_cents'] == 2900
+    assert renewals['counts']['pending'] == 1 and renewals['counts']['confirmed'] == 1 and renewals['confirmed_cents'] == 4900
     campaigns = {c['code']: c for c in admin.get(f'{V1}/admin/campaigns').json()['items']}
     assert len(campaigns) == 5 and campaigns['xhs-winter']['signups'] == 1 and campaigns['xhs-winter']['orders'] == 2
     assert campaigns['xhs-winter']['visits'] > 100 and campaigns['bili-studio']['visits'] == 0 and campaigns['search-brand']['spend_cents'] == 126050

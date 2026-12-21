@@ -52,7 +52,7 @@ class Verification(BaseModel):
 
 
 class Organization(BaseModel):
-    name: str = Field(default='ArtFrame', max_length=80)
+    name: str = Field(default='Miowl ArtFrame', max_length=80)
     legal_name: str = Field(default='', max_length=120)
     founded: str = Field(default='', max_length=10)
     region: str = Field(default='', max_length=80)

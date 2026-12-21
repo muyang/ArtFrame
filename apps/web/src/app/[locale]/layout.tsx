@@ -24,8 +24,8 @@ function sites(): Sites {
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
   return sites().site === 'console'
-    ? {title: 'ArtFrame Console · 内容管理后台', description: 'Content console for artists and the ArtFrame team', robots: {index: false, follow: false}}
-    : {title: 'ArtFrame · Art for every space', description: 'ArtFrame 数字艺术相框 · Digital art frames and a living art library'};
+    ? {title: 'Miowl ArtFrame Console · 内容管理后台', description: 'Content console for artists and the Miowl ArtFrame team', robots: {index: false, follow: false}}
+    : {title: 'Miowl ArtFrame · Art for every space', description: 'Miowl ArtFrame 数字艺术相框 · Digital art frames and a living art library'};
 }
 
 export default async function LocaleLayout({children, params}: {children: React.ReactNode; params: Promise<{locale: string}>}) {

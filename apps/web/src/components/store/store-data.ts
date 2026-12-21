@@ -5,7 +5,8 @@ import {ACCOUNT_CHANGED_EVENT, api, AuthStatus, rememberSignedIn, signedInHint} 
 
 export type Product = {id: string; name_zh: string; name_en: string; summary_zh: string; summary_en: string; specs_zh: string; specs_en: string;
   price_cents: number; aspect: '16:9' | '4:3' | '3:2' | '1:1'; orientation: 'landscape' | 'portrait'; panels: number;
-  finish: 'black' | 'white' | 'walnut' | 'oak'; stock: 'in_stock' | 'preorder' | 'sold_out'; active: boolean; sort: number; updated_at: number};
+  finish: 'black' | 'white' | 'walnut' | 'oak'; stock: 'in_stock' | 'preorder' | 'sold_out'; concept: boolean;
+  active: boolean; sort: number; updated_at: number};
 export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
 export type Order = {id: string; number: string; product_id: string; product_name_zh: string; product_name_en: string; unit_price_cents: number;
   quantity: number; total_cents: number; contact_name: string; phone: string; address: string; note: string; status: OrderStatus; tracking: string;

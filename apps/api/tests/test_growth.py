@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from apps.api.app import main
 from conftest import CSRF, PASSWORD
 from test_portals import V1
-from test_store import ORDER
+from test_store import ORDER, sale_product
 
 POST = {'name': '小红书 · 客厅改造笔记', 'kind': 'post', 'platform': 'xiaohongshu', 'status': 'live', 'landing': '/frames',
         'post_url': 'https://www.xiaohongshu.com/explore/abc', 'code': 'xhs-livingroom'}
@@ -23,7 +23,7 @@ def test_seo_settings_have_defaults_and_are_checked(client, other):
     public = visitor()
     defaults = public.get(f'{V1}/seo').json()
     assert defaults['indexing'] is True and defaults['ai_crawlers'] == 'allow' and defaults['llms_txt'] is True
-    assert defaults['organization']['name'] == 'ArtFrame' and defaults['qa'] == [] and defaults['site_url'] == ''
+    assert defaults['organization']['name'] == 'Miowl ArtFrame' and defaults['qa'] == [] and defaults['site_url'] == ''
 
     wanted = {**defaults, 'site_url': 'https://www.artframe.example/', 'keywords_zh': ' 数字画框, 艺术 ', 'ai_crawlers': 'disallow',
               'og_image': 'https://cdn.example.com/og.jpg', 'verification': {'google': 'g-123_abc', 'bing': '', 'baidu': 'codeva-1'},
@@ -51,6 +51,7 @@ def test_seo_settings_have_defaults_and_are_checked(client, other):
 
 
 def test_campaign_links_count_visits_and_attribute_signups_and_orders(client):
+    sale = sale_product(client)
     created = client.post(f'{V1}/admin/campaigns', json=POST)
     assert created.status_code == 201 and created.json()['code'] == 'xhs-livingroom' and created.json()['visits'] == 0
     assert client.post(f'{V1}/admin/campaigns', json=POST).json()['detail'] == 'campaign_code_taken'
@@ -64,7 +65,7 @@ def test_campaign_links_count_visits_and_attribute_signups_and_orders(client):
     # A buyer arrives through the post, opens an account and orders; another arrives through the ad and only signs up.
     buyer = visitor('xhs-livingroom')
     assert buyer.post(f'{V1}/auth/setup', json={'email': 'buyer@example.com', 'name': 'Buyer', 'password': PASSWORD, 'workspace_name': 'Home'}).status_code == 201
-    order = buyer.post(f'{V1}/store/orders', json=ORDER)
+    order = buyer.post(f'{V1}/store/orders', json={**ORDER, 'product_id': sale['id']})
     assert order.status_code == 201, order.text
     looker = visitor(ad['code'])
     assert looker.post(f'{V1}/artist/signup', json={'email': 'looker@example.com', 'name': 'L', 'password': PASSWORD, 'display_name': 'Looker'}).status_code == 201
@@ -87,18 +88,19 @@ def test_campaign_links_count_visits_and_attribute_signups_and_orders(client):
     again = TestClient(main.app)
     again.headers.update(CSRF)
     assert again.post(f'{V1}/auth/login', json={'email': 'buyer@example.com', 'password': PASSWORD}).status_code == 200
-    assert again.post(f'{V1}/store/orders', json=ORDER).status_code == 201                    # no link this time: the account's campaign
+    assert again.post(f'{V1}/store/orders', json={**ORDER, 'product_id': sale['id']}).status_code == 201   # no link this time: the account's campaign
     post = {c['code']: c for c in client.get(f'{V1}/admin/campaigns').json()['items']}['xhs-livingroom']
     assert (post['orders'], post['paid_orders'], post['revenue_cents']) == (2, 1, admin_order['total_cents'])
     assert [c['code'] for c in client.get(f'{V1}/admin/campaigns', params={'kind': 'ad'}).json()['items']] == [ad['code']]
 
 
 def test_ads_show_cost_per_order_and_campaigns_are_edited_and_deleted(client):
+    sale = sale_product(client)
     ad = client.post(f'{V1}/admin/campaigns', json={**AD, 'code': 'dy-dec'}).json()
     assert ad['cost_per_order_cents'] is None
     buyer = visitor('dy-dec')
     buyer.post(f'{V1}/auth/setup', json={'email': 'buyer@example.com', 'name': 'Buyer', 'password': PASSWORD, 'workspace_name': 'Home'})
-    buyer.post(f'{V1}/store/orders', json=ORDER)
+    buyer.post(f'{V1}/store/orders', json={**ORDER, 'product_id': sale['id']})
     order = client.get(f'{V1}/admin/orders').json()['items'][0]
     client.patch(f"{V1}/admin/orders/{order['id']}", json={'status': 'confirmed'})
     changed = client.put(f"{V1}/admin/campaigns/{ad['id']}", json={**AD, 'status': 'ended', 'spend_cents': 300000, 'code': 'ignored'})

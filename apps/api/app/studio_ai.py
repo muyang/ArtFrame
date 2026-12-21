@@ -12,7 +12,9 @@ from PIL import Image, ImageDraw, ImageOps
 from . import config
 
 API_ORIGIN = 'https://api.openai.com/v1/images'
-DEFAULT_MODEL = 'gpt-image-2'
+# gpt-image-2 retires on 2027-02-10. Sunburst is OpenAI's base successor for detailed edits and
+# outpainting, which are the two jobs this module sends; the model can still be overridden in AI services.
+DEFAULT_MODEL = 'gpt-image-2.6-sunburst'
 SIZES = {'landscape': (1536, 864), 'portrait': (864, 1536), 'square': (1024, 1024)}
 STYLES = {
     'watercolor': 'Use translucent watercolor washes, soft edges and a subtle paper texture.',

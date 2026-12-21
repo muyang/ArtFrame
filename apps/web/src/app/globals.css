@@ -628,10 +628,13 @@ main.certificate-page{max-width:920px;margin:0 auto;padding:36px 24px 64px}
 .product{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:48px;align-items:center;padding:32px;background:var(--card);border-radius:var(--r-card);scroll-margin-top:90px}
 .product-body h2{font-family:var(--serif);font-weight:400;font-size:32px;line-height:1.25;margin-bottom:12px}
 .product-summary{font-size:16px;line-height:1.8;color:var(--soft);margin-bottom:20px}
-.product-price{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.product-price{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-bottom:22px}
 .product-price strong{font-size:28px;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.product-concept-price{font-size:14px;line-height:1.55;color:var(--soft)}
+.product-concept-note{margin-top:8px;font-size:13px;line-height:1.7;color:var(--faint)}
 .stock{display:inline-flex;align-items:center;font-size:12px;padding:3px 10px;border-radius:999px;font-weight:550;white-space:nowrap}
 .stock-in_stock{background:#f0ede8;color:#405b4f}.stock-preorder{background:#fdf0e3;color:#a05a2c}.stock-sold_out{background:#efedea;color:#7a827e}
+.stock-concept{background:#eef2f7;color:#3a566d}
 p.stock{margin-top:12px}
 .product-specs{margin:26px 0 0;border-top:1px solid var(--rule-2)}
 .product-specs>div{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--rule-2);font-size:14px;line-height:1.6}
@@ -661,6 +664,7 @@ p.stock{margin-top:12px}
 .buy-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:start}
 .buy-summary,.buy-form-panel{background:var(--card);border-radius:var(--r-card);padding:30px}
 .buy-summary h1{font-family:var(--serif);font-weight:400;font-size:30px;margin:22px 0 8px}
+.trial-specs-title{font-family:var(--serif);font-weight:400;font-size:22px;margin:26px 0 10px}
 .buy-summary .muted{line-height:1.75}
 .buy-quantity{display:flex;justify-content:space-between;align-items:center;margin-top:22px;padding:14px 0;border-top:1px solid var(--rule-2);font-size:15px}
 .stepper{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px}

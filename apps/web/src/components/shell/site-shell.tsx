@@ -32,7 +32,7 @@ export default function SiteShell<K extends string>({portal, items, more = [], t
       <div className="site-header-inner">
         <button className="icon-button site-burger" aria-expanded={drawer} aria-controls="site-drawer" aria-label={t('navMenu')} onClick={() => setDrawer(d => !d)}>
           {drawer ? <X size={20}/> : <Menu size={20}/>}</button>
-        <a className="brand" href={portal === 'owner' ? `/${locale}` : `/${locale}/console?choose=1`}><GalleryVerticalEnd size={26} strokeWidth={1.6}/><span>ArtFrame<span className="brand-dot">.</span></span></a>
+        <a className="brand" href={portal === 'owner' ? `/${locale}` : `/${locale}/console?choose=1`}><GalleryVerticalEnd size={26} strokeWidth={1.6}/><span>Miowl ArtFrame<span className="brand-dot">.</span></span></a>
         {portal === 'artist' && <span className="shell-area">{t('portal_artist')}</span>}
         <nav className="site-nav" aria-label={t(`portal_${portal}`)}>
           {items.map(item => <NavLink key={item.key} item={item} active={item.key === current} onClick={() => go(item.key)}/>)}
@@ -53,7 +53,7 @@ export default function SiteShell<K extends string>({portal, items, more = [], t
           <Icon size={15}/>{label}{count ? <span className="nav-count">{count}</span> : null}</button>)}</nav>}
       {children}
     </main>
-    <footer className="site-footer"><span>ArtFrame<span className="brand-dot">.</span></span>
+    <footer className="site-footer"><span>Miowl ArtFrame<span className="brand-dot">.</span></span>
       <p>{t(`portal_${portal}`)}{status.support_email ? <> · {t('footerSupport')} <a href={`mailto:${status.support_email}`}>{status.support_email}</a></> : null}</p></footer>
   </div>;
 }

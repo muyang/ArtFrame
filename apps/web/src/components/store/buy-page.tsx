@@ -1,8 +1,10 @@
 'use client';
 /**
- * Order a frame: quantity, who and where to deliver to, and one button. Nothing is paid online in the pilot:
- * the order is a request at the listed price and the team calls to confirm payment and delivery.
- * Ordering needs an account so the buyer can follow the order in My frames > Orders.
+ * Frame detail page.
+ *
+ * Concept prototypes (all four current models) take a trial registration only: no account, no order,
+ * no payment and no delivery promise. A product with `concept` switched off falls through to the pilot
+ * order request flow, which still takes no online payment and asks the team to confirm the rest.
  */
 import {useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
@@ -10,7 +12,7 @@ import {ArrowLeft, CircleCheck, LogIn, Minus, Plus, ShoppingBag, UserPlus} from 
 import {api, errorKey, formatMoney, Me, rememberSignedIn} from '@/lib/api';
 import StoreShell from './store-shell';
 import FrameMockup from './frame-mockup';
-import {Order, pick, Product, useAuthStatus, useShowcase} from './store-data';
+import {Order, pick, Product, specLines, useAuthStatus, useShowcase} from './store-data';
 
 const MAX_QUANTITY = 10;
 
@@ -23,8 +25,10 @@ export default function BuyPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [name, setName] = useState(''), [phone, setPhone] = useState(''), [address, setAddress] = useState(''), [note, setNote] = useState('');
+  const [email, setEmail] = useState(''), [city, setCity] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [placed, setPlaced] = useState<Order | null>(null);
+  const [trialDone, setTrialDone] = useState<{name: string; email: string} | null>(null);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('product');
@@ -38,7 +42,7 @@ export default function BuyPage() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!product) return;
+    if (!product || product.concept) return;
     setBusy(true); setError('');
     try {
       // An account without My frames yet (e.g. an artist) gets a home with the order, where it and later the frame show.
@@ -49,9 +53,32 @@ export default function BuyPage() {
     } catch (e) {setError(errorKey(e));} finally {setBusy(false);}
   }
 
+  async function submitTrial(event: React.FormEvent) {
+    event.preventDefault();
+    if (!product) return;
+    setBusy(true); setError('');
+    try {
+      await api('/api/store/trials', {product_id: product.id, name: name.trim(), email: email.trim(), phone: phone.trim(), city: city.trim(), note: note.trim()});
+      setTrialDone({name: name.trim(), email: email.trim()});
+      window.scrollTo({top: 0});
+    } catch (e) {setError(errorKey(e));} finally {setBusy(false);}
+  }
+
   const here = product ? `/${locale}/buy?product=${encodeURIComponent(product.id)}` : `/${locale}/frames`;
   const signIn = `/${locale}/signin?next=${encodeURIComponent(here)}`;
   const message = (key: string) => t(t.has(key) ? key : 'requestError');
+
+  if (trialDone) return <StoreShell current="/frames" contained>
+    <section className="order-done">
+      <CircleCheck size={40} strokeWidth={1.5}/>
+      <h1>{t('trialDoneTitle')}</h1>
+      <p>{t('trialDoneBody', {name: trialDone.name, email: trialDone.email})}</p>
+      <p className="help-text">{t('trialNoOrder')}</p>
+      <div className="store-actions-row">
+        <a className="store-button primary" href={`/${locale}/frames`}>{t('trialDoneBack')}</a>
+      </div>
+    </section>
+  </StoreShell>;
 
   if (placed) return <StoreShell current="/frames" contained>
     <section className="order-done">
@@ -74,6 +101,36 @@ export default function BuyPage() {
     <a className="store-back" href={`/${locale}/frames`}><ArrowLeft size={16}/>{t('buyBack')}</a>
     {product === undefined ? <p className="store-empty">{t('loading')}</p>
       : product === null ? <p className="store-empty">{t('product_not_found')} <a href={`/${locale}/frames`}>{t('buyBackToFrames')}</a></p>
+      : product.concept ? <div className="buy-layout">
+        <section className="buy-summary" aria-label={t('buySummary')}>
+          <FrameMockup product={product} works={works} size="small"/>
+          <h1>{pick(locale, product.name_zh, product.name_en)}</h1>
+          <p><span className="stock stock-concept">{t('stock_concept')}</span></p>
+          <p className="muted">{pick(locale, product.summary_zh, product.summary_en)}</p>
+          <p className="buy-pay-note">{t('buyPayNote')}</p>
+          {specLines(pick(locale, product.specs_zh, product.specs_en)).length > 0 && <>
+            <h2 className="trial-specs-title">{t('trialSpecsTitle')}</h2>
+            <dl className="product-specs">{specLines(pick(locale, product.specs_zh, product.specs_en)).map(([label, value], k) =>
+              <div key={k}>{label && <dt>{label}</dt>}<dd>{value}</dd></div>)}</dl>
+            <p className="product-concept-note">{t('productConceptSpecs')}</p>
+          </>}
+        </section>
+
+        <section className="buy-form-panel">
+          <form className="buy-form" onSubmit={submitTrial}>
+            <h2>{t('trialHeading')}</h2>
+            <p className="muted">{t('trialBody')}</p>
+            <label className="field-label">{t('trialName')}<input required maxLength={80} value={name} onChange={e => setName(e.target.value)} autoComplete="name"/></label>
+            <label className="field-label">{t('trialEmail')}<input required type="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} autoComplete="email"/></label>
+            <label className="field-label">{t('trialPhone')}<input type="tel" maxLength={30} value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" placeholder="138 0000 0000"/></label>
+            <label className="field-label">{t('trialCity')}<input maxLength={80} value={city} onChange={e => setCity(e.target.value)} autoComplete="address-level2"/></label>
+            <label className="field-label">{t('trialNote')}<textarea rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder={t('trialNotePlaceholder')}/></label>
+            {error && <p className="form-error" role="alert">{message(error)}</p>}
+            <button className="store-button primary wide" disabled={busy}>{t(busy ? 'sending' : 'trialSubmit')}</button>
+            <p className="help-text">{t('trialPrivacy')}</p>
+          </form>
+        </section>
+      </div>
       : <div className="buy-layout">
         <section className="buy-summary" aria-label={t('buySummary')}>
           <FrameMockup product={product} works={works} size="small"/>

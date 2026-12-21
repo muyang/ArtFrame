@@ -6,7 +6,7 @@
 
 AI 功能接入 OpenAI Images API。图生图支持水彩、水墨、油画和胶片风格。智能扩图把参考图置入目标比例的画布，并通过遮罩标记待补全的区域。可在工坊预览结果，然后选择「用作素材」。模型可能在扩图时调整原画面。[OpenAI Images API 说明](https://developers.openai.com/api/docs/guides/image-generation)
 
-本地服务通过进程环境读取 `ARTFRAME_OPENAI_API_KEY`，也兼容 `OPENAI_API_KEY`。`ARTFRAME_IMAGE_MODEL` 默认是 `gpt-image-2`。在启动后端的终端或服务配置中设置密钥，再重启本地平台。安装脚本沿用现有环境变量约定。提交按钮每次都要求用户同意将提示词及相应参考图交给模型服务。
+本地服务通过进程环境读取 `ARTFRAME_OPENAI_API_KEY`，也兼容 `OPENAI_API_KEY`。`ARTFRAME_IMAGE_MODEL` 默认是 `gpt-image-2.6-sunburst`（`gpt-image-2` 于 2027-02-10 停用，管理员可在 AI 服务设置中覆盖）。在启动后端的终端或服务配置中设置密钥，再重启本地平台。安装脚本沿用现有环境变量约定。提交按钮每次都要求用户同意将提示词及相应参考图交给模型服务。
 
 项目和任务保存在 SQLite。工作进程一次处理一个生成请求，最多允许五个活动任务。对同一待确认提交，前端沿用请求标识，避免重复创建。等待中的任务可以取消。服务重启时，执行中且结果未确认的任务标记为中断，避免自动重复发送计费请求。完成结果要由用户主动应用到画布。
 

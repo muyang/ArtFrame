@@ -1698,7 +1698,7 @@
             "type": "string"
           },
           "name": {
-            "default": "ArtFrame",
+            "default": "Miowl ArtFrame",
             "maxLength": 80,
             "title": "Name",
             "type": "string"
@@ -1949,6 +1949,11 @@
             ],
             "title": "Aspect",
             "type": "string"
+          },
+          "concept": {
+            "default": true,
+            "title": "Concept",
+            "type": "boolean"
           },
           "finish": {
             "default": "black",
@@ -3272,6 +3277,53 @@
           "workspace_id"
         ],
         "title": "SwitchRequest",
+        "type": "object"
+      },
+      "TrialRequest": {
+        "properties": {
+          "city": {
+            "default": "",
+            "maxLength": 80,
+            "title": "City",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Note",
+            "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "maxLength": 30,
+            "title": "Phone",
+            "type": "string"
+          },
+          "product_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Product Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "name",
+          "email"
+        ],
+        "title": "TrialRequest",
         "type": "object"
       },
       "UiModeRequest": {
@@ -6949,6 +7001,109 @@
           }
         },
         "summary": "Reset Setting",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/trials": {
+      "get": {
+        "description": "People who asked to try a concept prototype, newest first.",
+        "operationId": "trials_api_v1_admin_trials_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trials",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/trials.csv": {
+      "get": {
+        "operationId": "trials_csv_api_v1_admin_trials_csv_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trials Csv",
         "tags": [
           "Admin portal"
         ]
@@ -12467,6 +12622,46 @@
           }
         },
         "summary": "Product",
+        "tags": [
+          "Store"
+        ]
+      }
+    },
+    "/api/v1/store/trials": {
+      "post": {
+        "description": "Public: register interest in trying a concept prototype. Nothing is ordered, charged, shipped or reserved.",
+        "operationId": "register_trial_api_v1_store_trials_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register Trial",
         "tags": [
           "Store"
         ]

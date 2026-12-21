@@ -1002,6 +1002,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trials
+         * @description People who asked to try a concept prototype, newest first.
+         */
+        get: operations["trials_api_v1_admin_trials_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/trials.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trials Csv */
+        get: operations["trials_csv_api_v1_admin_trials_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -3316,6 +3353,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/store/trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register Trial
+         * @description Public: register interest in trying a concept prototype. Nothing is ordered, charged, shipped or reserved.
+         */
+        post: operations["register_trial_api_v1_store_trials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/studio/ai/jobs": {
         parameters: {
             query?: never;
@@ -4375,7 +4432,7 @@ export interface components {
             legal_name: string;
             /**
              * Name
-             * @default ArtFrame
+             * @default Miowl ArtFrame
              */
             name: string;
             /**
@@ -4488,6 +4545,11 @@ export interface components {
              * @enum {string}
              */
             aspect: "16:9" | "4:3" | "3:2" | "1:1";
+            /**
+             * Concept
+             * @default true
+             */
+            concept: boolean;
             /**
              * Finish
              * @default black
@@ -5134,6 +5196,30 @@ export interface components {
         SwitchRequest: {
             /** Workspace Id */
             workspace_id: string;
+        };
+        /** TrialRequest */
+        TrialRequest: {
+            /**
+             * City
+             * @default
+             */
+            city: string;
+            /** Email */
+            email: string;
+            /** Name */
+            name: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /** Product Id */
+            product_id: string;
         };
         /** UiModeRequest */
         UiModeRequest: {
@@ -7330,6 +7416,70 @@ export interface operations {
             path: {
                 key: "open_signup" | "artist_signup" | "support_email" | "royalty_cents_per_hour" | "membership_included_days" | "membership_grace_days" | "membership_payment_note_zh" | "membership_payment_note_en" | "withdrawal_notice_days" | "edition_artist_share_percent" | "fx_rates" | "ai_generated_policy";
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trials_api_v1_admin_trials_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trials_csv_api_v1_admin_trials_csv_get: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -11521,6 +11671,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_trial_api_v1_store_trials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrialRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -13,6 +13,7 @@ from test_screen_walls import mp4_metadata
 def test_an_administrator_sets_the_ai_services_and_keys_are_never_returned(client):
     start = client.get(f'{V1}/admin/ai-services').json()
     assert start['image']['configured'] is False and start['video']['configured'] is False
+    assert start['image']['model'] == 'gpt-image-2.6-sunburst'                    # successor to the retired gpt-image-2
     assert start['video']['model'] == 'gen4_turbo' and start['video']['durations'] == [5, 10]
     saved = client.put(f'{V1}/admin/ai-services', json={'image': {'api_key': 'sk-image-secret-1234', 'model': 'my-image-model'},
                                                         'video': {'api_key': 'key_video_secret_9876', 'durations': [10, 4, 4]}})

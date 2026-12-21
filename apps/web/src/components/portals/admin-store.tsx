@@ -104,7 +104,7 @@ function OrderDrawer({order: o, onClose, onSaved, onNotice}: {order: StaffOrder;
 type AdminProduct = Product & {orders: number};
 type Draft = Omit<Product, 'id' | 'updated_at'>;
 const EMPTY: Draft = {name_zh: '', name_en: '', summary_zh: '', summary_en: '', specs_zh: '', specs_en: '', price_cents: 0, aspect: '16:9',
-  orientation: 'landscape', panels: 1, finish: 'black', stock: 'in_stock', active: true, sort: 0};
+  orientation: 'landscape', panels: 1, finish: 'black', stock: 'in_stock', concept: true, active: true, sort: 0};
 
 export function ProductsPanel({onNotice}: {onNotice: (k: string) => void}) {
   const t = useTranslations();
@@ -126,7 +126,7 @@ export function ProductsPanel({onNotice}: {onNotice: (k: string) => void}) {
           <strong>{pick(locale, p.name_zh, p.name_en)}</strong>
           <span>{formatMoney(locale, p.price_cents)}</span>
           <span className="product-admin-tags"><span className={`tag ${p.active ? 'tag-approved' : 'tag-muted'}`}>{t(p.active ? 'productsShown' : 'productsHidden')}</span>
-            <span className={`stock stock-${p.stock}`}>{t(`stock_${p.stock}`)}</span></span>
+            <span className={`stock stock-${p.concept ? 'concept' : p.stock}`}>{t(p.concept ? 'stock_concept' : `stock_${p.stock}`)}</span></span>
           <small>{t('productsOrders', {count: p.orders})}</small>
         </span>
       </button>)}</div>}
@@ -186,9 +186,52 @@ function ProductDrawer({product, works, onClose, onSaved, onNotice}: {product: A
           {(['black', 'white', 'walnut', 'oak'] as const).map(f => <option key={f} value={f}>{t(`finish_${f}`)}</option>)}</select></label>
         <label className="field-label">{t('productsSort')}<input type="number" min={0} max={1000} value={draft.sort} onChange={e => set('sort', Math.max(0, Math.min(1000, Number(e.target.value) || 0)))}/></label>
         <label className="switch"><input type="checkbox" checked={draft.active} onChange={e => set('active', e.target.checked)}/><span>{t('productsActive')}</span></label>
+        <label className="switch"><input type="checkbox" checked={draft.concept} onChange={e => set('concept', e.target.checked)}/><span>{t('productsConcept')}</span></label>
       </div>
+      {draft.concept && <p className="help-text">{t('productsConceptHint')}</p>}
       {product && product.orders > 0 && <p className="help-text">{t('productsPriceNote')}</p>}
       {error && <p className="form-error" role="alert">{message(error)}</p>}
     </form>
   </Drawer>;
+}
+
+// ---------------------------------------------------------------- trial registrations
+
+type Trial = {id: string; product_id: string; product_name_zh: string; product_name_en: string; name: string; email: string; phone: string;
+  city: string; note: string; ref_code: string; created_at: number};
+type Trials = {total: number; items: Trial[]};
+
+/** Registrations of interest in a concept prototype. Read-only: there is no order, payment or stock behind one. */
+export function TrialsPanel({onNotice}: {onNotice: (k: string) => void}) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const [query, setQuery] = useState(''), [data, setData] = useState<Trials | null>(null);
+  const q = useDebounced(query);
+  const load = useCallback(async () => {
+    try {setData(await api<Trials>(`/api/admin/trials?${new URLSearchParams({q, limit: '500'})}`));} catch (e) {onNotice(errorKey(e));}
+  }, [q, onNotice]);
+  useEffect(() => {void load();}, [load]);
+  const exportCsv = () => downloadFile(`/api/admin/trials.csv?${new URLSearchParams({q})}`, 'miowl-trials.csv').catch(e => onNotice(errorKey(e)));
+  return <section>
+    <div className="toolbar">
+      <p className="muted toolbar-note">{t('trialsHint')}</p>
+      <button className="button primary toolbar-end" onClick={() => void exportCsv()}><Download size={16}/>{t('usageExport')}</button>
+    </div>
+    <div className="toolbar">
+      <label className="search-field"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('trialsSearch')} aria-label={t('trialsSearch')}/></label>
+      {data && <p className="muted toolbar-end">{t('trialsTotal', {count: data.total})}</p>}
+    </div>
+    <div className="list-table" style={{'--cols': 'minmax(120px,.9fr) minmax(190px,1.5fr) minmax(100px,.8fr) minmax(150px,1.2fr) minmax(160px,1.4fr)'} as React.CSSProperties}>
+      <div className="list-row head"><span>{t('trialColumnCreated')}</span><span>{t('trialColumnContact')}</span><span>{t('trialColumnCity')}</span><span>{t('trialColumnProduct')}</span><span>{t('trialColumnNote')}</span></div>
+      {!data ? <p className="list-empty">{t('loading')}</p>
+        : data.items.length === 0 ? <p className="list-empty">{t(q ? 'trialsSearchEmpty' : 'trialsNone')}</p>
+        : data.items.map(item => <div key={item.id} className="list-row">
+          <span>{formatTime(locale, item.created_at)}</span>
+          <span><strong>{item.name}</strong><small>{item.email}{item.phone ? ` · ${item.phone}` : ''}</small></span>
+          <span>{item.city || '—'}</span>
+          <span>{pick(locale, item.product_name_zh, item.product_name_en)}</span>
+          <span>{item.note || '—'}</span>
+        </div>)}
+    </div>
+  </section>;
 }

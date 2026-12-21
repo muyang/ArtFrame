@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from apps.api.app import main
 from conftest import CSRF, PASSWORD, login
 from test_portals import V1, artist_client
-from test_store import ORDER
+from test_store import ORDER, sale_product
 
 
 def new_frame(client, sn):
@@ -73,13 +73,15 @@ def test_an_account_without_frames_sets_one_up_in_a_new_home(client):
 
 def test_buying_a_frame_gives_an_account_my_frames(client):
     artist = artist_client()
-    r = artist.post(f'{V1}/store/orders', json={**ORDER, 'home_name': "Lin's home"})
+    sale = sale_product(client)
+    order = {**ORDER, 'product_id': sale['id']}
+    r = artist.post(f'{V1}/store/orders', json={**order, 'home_name': "Lin's home"})
     assert r.status_code == 201, r.text
     me = artist.get(f'{V1}/auth/me').json()
     assert me['portals'] == ['owner', 'artist'] and [w['name'] for w in me['workspaces']] == ["Lin's home"]
     assert me['workspace_id'] == me['workspaces'][0]['id']                   # My frames opens straight away
     assert [o['number'] for o in artist.get(f'{V1}/store/orders').json()] == [r.json()['number']]
-    again = artist.post(f'{V1}/store/orders', json={**ORDER, 'home_name': 'Another'})
+    again = artist.post(f'{V1}/store/orders', json={**order, 'home_name': 'Another'})
     assert again.status_code == 201
     assert len(artist.get(f'{V1}/auth/me').json()['workspaces']) == 1       # only the first order creates a home
 

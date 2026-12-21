@@ -343,7 +343,7 @@ export function CertificatePage() {
   return <main className="certificate-page">
     <div className="cert-toolbar"><button className="button primary" onClick={() => window.print()}><Printer size={16}/>{t('certPrint')}</button></div>
     <article className="certificate">
-      <header><span className="cert-brand">ArtFrame<span className="brand-dot">.</span></span><span className="cert-no">{t('certNo')} {data.certificate_no}</span></header>
+      <header><span className="cert-brand">Miowl ArtFrame<span className="brand-dot">.</span></span><span className="cert-no">{t('certNo')} {data.certificate_no}</span></header>
       <h1>{t('certTitle')}</h1>
       <p className="cert-lead">{t('certLead', {artist: data.artist})}</p>
       <div className="cert-body">

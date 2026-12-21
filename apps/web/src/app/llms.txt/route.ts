@@ -2,7 +2,7 @@ import {connection} from 'next/server';
 import {pagePath, tx} from '@/lib/website';
 import {apiJson, getSeo, getWebsite, isConsoleSite, storeBase} from '@/lib/website-server';
 
-type ProductRow = {name_zh: string; name_en: string; summary_zh: string; summary_en: string; price_cents: number};
+type ProductRow = {name_zh: string; name_en: string; summary_zh: string; summary_en: string; price_cents: number; concept?: boolean};
 
 /** llms.txt: a plain summary of the store for AI assistants (brand facts, products, pages, questions and answers). */
 export async function GET(request: Request) {
@@ -11,13 +11,15 @@ export async function GET(request: Request) {
   if (isConsoleSite() || !seo.llms_txt || !seo.indexing || seo.ai_crawlers !== 'allow') return new Response('Not found', {status: 404});
   const [{site, pages}, products] = await Promise.all([getWebsite(), apiJson<{items: ProductRow[]}>('/store/products')]);
   const base = (await storeBase(seo)) || new URL(request.url).origin;
-  const brand = seo.organization.name || site.brand.name || 'ArtFrame';
+  const brand = seo.organization.name || site.brand.name || 'Miowl ArtFrame';
   const lines = [`# ${brand}`, '', `> ${tx(site.seo.description, 'en')}`, '', tx(site.seo.description, 'zh'), ''];
   const org = seo.organization;
   const about = [org.legal_name && `Legal name: ${org.legal_name}`, org.founded && `Founded: ${org.founded}`, org.region && `Region: ${org.region}`].filter(Boolean);
   if (about.length || seo.facts_en || seo.facts_zh) lines.push('## About', '', ...about.map(line => `- ${line}`), '', seo.facts_en, '', seo.facts_zh, '');
   if (products?.items.length) lines.push('## Products', '', ...products.items.map(p =>
-    `- ${p.name_en} / ${p.name_zh}: CNY ${(p.price_cents / 100).toFixed(2)}. ${p.summary_en} ${p.summary_zh}`), '');
+    p.concept
+      ? `- ${p.name_en} / ${p.name_zh}: concept prototype, not on sale; trial registration only. ${p.summary_en} ${p.summary_zh}`
+      : `- ${p.name_en} / ${p.name_zh}: CNY ${(p.price_cents / 100).toFixed(2)}. ${p.summary_en} ${p.summary_zh}`), '');
   lines.push('## Pages', '');
   for (const [slug, page] of Object.entries(pages)) if (page) {
     const path = pagePath(slug) === '/' ? '' : pagePath(slug);
