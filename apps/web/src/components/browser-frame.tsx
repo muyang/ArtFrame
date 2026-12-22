@@ -322,7 +322,7 @@ export default function BrowserFrame() {
   }
 
   if (creds === undefined) return <main className="bframe"/>;
-  if (creds === null) return <main className="bframe"><div className="bframe-setup"><h1>Miowl ArtFrame</h1><p>{t('frameNoLink')}</p></div></main>;
+  if (creds === null) return <main className="bframe"><div className="bframe-setup"><h1>Miowl</h1><p>{t('frameNoLink')}</p></div></main>;
 
   const matte = manifest?.matte_style === 'none' ? 'none' : manifest?.matte_style === 'gallery_black' ? 'black' : 'white';
   const label = t(`frameStatus_${status}`);
@@ -348,7 +348,7 @@ export default function BrowserFrame() {
       : <div className="bframe-stage"><img key={item.local} className={`${fade} ${live ? 'bframe-live' : ''}`} src={item.local} alt=""
           style={{...look, transformOrigin: `${item.focus_x ?? 50}% ${item.focus_y ?? 50}%`}}/></div>)
       : <div className="bframe-setup">
-        <h1>Miowl ArtFrame</h1>
+        <h1>Miowl</h1>
         {status === 'revoked' ? <p>{t('frameRevoked')}</p> : pairCode ? <><p>{t('frameEnterCode')}</p><div className="bframe-code">{pairCode}</div>{setupUrl && <p className="bframe-url">{setupUrl}</p>}</> : <p>{t('frameReady')}</p>}
         <small>{creds.id} · {label}</small>
       </div>}

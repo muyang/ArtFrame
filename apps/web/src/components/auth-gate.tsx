@@ -73,7 +73,7 @@ export function AuthShell({children, title, site}: {children: React.ReactNode; t
   const consoleSite = (site ?? (sites.site === 'all' ? 'store' : sites.site)) === 'console';
   const switchTo = (next: string) => pathname.replace(/^\/(zh|en)(?=\/|$)/, `/${next}`);
   return <div className={`auth-page ${consoleSite ? 'auth-console' : ''}`}><div className="auth-card">
-    <a className="brand" href={consoleSite ? `/${locale}/console` : `/${locale}`}><GalleryVerticalEnd size={28} strokeWidth={1.6}/><span>Miowl ArtFrame<span className="brand-dot">.</span></span>
+    <a className="brand" href={consoleSite ? `/${locale}/console` : `/${locale}`}><GalleryVerticalEnd size={28} strokeWidth={1.6}/><span>Miowl<span className="brand-dot">.</span></span>
       {consoleSite && <span className="console-tag">{t('consoleName')}</span>}</a>
     {title && <h1>{title}</h1>}
     {children}

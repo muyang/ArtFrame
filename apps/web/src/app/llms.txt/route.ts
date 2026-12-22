@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   if (isConsoleSite() || !seo.llms_txt || !seo.indexing || seo.ai_crawlers !== 'allow') return new Response('Not found', {status: 404});
   const [{site, pages}, products] = await Promise.all([getWebsite(), apiJson<{items: ProductRow[]}>('/store/products')]);
   const base = (await storeBase(seo)) || new URL(request.url).origin;
-  const brand = seo.organization.name || site.brand.name || 'Miowl ArtFrame';
+  const brand = seo.organization.name || site.brand.name || 'Miowl';
   const lines = [`# ${brand}`, '', `> ${tx(site.seo.description, 'en')}`, '', tx(site.seo.description, 'zh'), ''];
   const org = seo.organization;
   const about = [org.legal_name && `Legal name: ${org.legal_name}`, org.founded && `Founded: ${org.founded}`, org.region && `Region: ${org.region}`].filter(Boolean);

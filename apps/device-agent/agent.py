@@ -337,7 +337,7 @@ def wipe(runtime, cache_dir):
 
 def media_headers(credentials, device_id):
     return {'Authorization': 'Bearer ' + credentials['device_token'], 'X-ArtFrame-Device': device_id,
-            'User-Agent': f'ArtFrame-Agent/{VERSION}'}
+            'User-Agent': f'Miowl-Agent/{VERSION}'}
 
 
 def download_manifest(message, api_url, cache_dir, headers=None):

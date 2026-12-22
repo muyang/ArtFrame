@@ -7,7 +7,7 @@ import {getWebsite} from '@/lib/website-server';
 export async function generateMetadata({params}: {params: Promise<{locale: string}>}): Promise<Metadata> {
   const {locale} = await params;
   const [t, {site}] = await Promise.all([getTranslations({locale}), getWebsite()]);
-  return {title: `${t('buyMetaTitle')} · ${site.brand.name || 'Miowl ArtFrame'}`};
+  return {title: `${t('buyMetaTitle')} · ${site.brand.name || 'Miowl'}`};
 }
 
 export default async function Page() {

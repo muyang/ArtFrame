@@ -448,7 +448,7 @@ def certificate(artwork_id: str, ctx: Ctx = Depends(artist)):
             'published_at': row['reviewed_at'] if row['catalog_status'] == 'approved' else None, 'status': row['catalog_status'],
             'allow_derivatives': bool(row['allow_derivatives']), 'allow_showcase': bool(row['allow_showcase']),
             'ai_use': row['ai_use'], 'ai_note': row['ai_note'],
-            'history': history, 'issued_at': time.time(), 'issuer': 'Miowl ArtFrame'}
+            'history': history, 'issued_at': time.time(), 'issuer': 'Miowl'}
 
 
 # ---------------------------------------------------------------- website admin: royalty payouts

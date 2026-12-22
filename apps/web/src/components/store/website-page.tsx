@@ -15,7 +15,7 @@ export async function websiteMetadata(slug: string, locale: string): Promise<Met
   const [{site, pages}, seo] = await Promise.all([getWebsite(), getSeo()]);
   const page = pages[slug];
   if (!page) return {};
-  const brand = site.brand.name || 'Miowl ArtFrame';
+  const brand = site.brand.name || 'Miowl';
   const title = tx(page.title, locale);
   const fullTitle = slug === 'home' ? tx(site.seo.title, locale) || title || brand : title ? `${title} · ${brand}` : brand;
   const description = tx(page.description, locale) || tx(site.seo.description, locale) || undefined;
@@ -80,7 +80,7 @@ export default async function WebsitePage({slug}: {slug: string}) {
   const [{site, pages}, seo] = await Promise.all([getWebsite(), getSeo()]);
   const page = pages[slug];
   if (!page) notFound();
-  const data = await structuredData(slug, locale, page, site.brand.name || 'Miowl ArtFrame', seo);
+  const data = await structuredData(slug, locale, page, site.brand.name || 'Miowl', seo);
   return <WebsiteProvider site={site}>
     {data.map((item, index) => <script key={index} type="application/ld+json" dangerouslySetInnerHTML={{__html: JSON.stringify(item).replace(/</g, '\\u003c')}}/>)}
     <StorePage page={page} slug={slug}/>

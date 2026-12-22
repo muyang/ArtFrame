@@ -23,7 +23,7 @@ def test_seo_settings_have_defaults_and_are_checked(client, other):
     public = visitor()
     defaults = public.get(f'{V1}/seo').json()
     assert defaults['indexing'] is True and defaults['ai_crawlers'] == 'allow' and defaults['llms_txt'] is True
-    assert defaults['organization']['name'] == 'Miowl ArtFrame' and defaults['qa'] == [] and defaults['site_url'] == ''
+    assert defaults['organization']['name'] == 'Miowl' and defaults['qa'] == [] and defaults['site_url'] == ''
 
     wanted = {**defaults, 'site_url': 'https://www.artframe.example/', 'keywords_zh': ' 数字画框, 艺术 ', 'ai_crawlers': 'disallow',
               'og_image': 'https://cdn.example.com/og.jpg', 'verification': {'google': 'g-123_abc', 'bing': '', 'baidu': 'codeva-1'},

@@ -32,7 +32,7 @@ export default function PortalShell<K extends string>({portal, tabs, active, onT
   const pick = (key: K) => {setOpen(false); onTab(key);};
   return <div className={`app-shell console-shell portal-${portal} ${open ? 'sidebar-open' : ''}`}>
     <aside className="sidebar">
-      <a className="brand" href={`/${locale}/console?choose=1`}><GalleryVerticalEnd size={26} strokeWidth={1.6}/><span>Miowl ArtFrame<span className="brand-dot">.</span></span></a>
+      <a className="brand" href={`/${locale}/console?choose=1`}><GalleryVerticalEnd size={26} strokeWidth={1.6}/><span>Miowl<span className="brand-dot">.</span></span></a>
       <div className="console-name">{t(`portal_${portal}`)}</div>
       <nav aria-label={t(`portal_${portal}`)}>
         {groups.map((group, index) => <div className="nav-group" key={group.name || index}>

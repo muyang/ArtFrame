@@ -24,8 +24,8 @@ export default function StoreShell({current, contained = false, children}: {curr
 }
 
 export function Brand({site, size = 24}: {site: SiteDoc; size?: number}) {
-  if (site.brand.image) return <img className="store-logo" src={mediaUrl(site.brand.image)} alt={site.brand.name || 'Miowl ArtFrame'} style={{height: size + 8}}/>;
-  return <><GalleryVerticalEnd size={size} strokeWidth={1.6}/><span>{site.brand.name || 'Miowl ArtFrame'}{site.brand.dot && <span className="brand-dot">.</span>}</span></>;
+  if (site.brand.image) return <img className="store-logo" src={mediaUrl(site.brand.image)} alt={site.brand.name || 'Miowl'} style={{height: size + 8}}/>;
+  return <><GalleryVerticalEnd size={size} strokeWidth={1.6}/><span>{site.brand.name || 'Miowl'}{site.brand.dot && <span className="brand-dot">.</span>}</span></>;
 }
 
 function Banner({site}: {site: SiteDoc}) {

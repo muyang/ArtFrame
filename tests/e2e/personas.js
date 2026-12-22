@@ -100,7 +100,7 @@ async function session(browser, account, base) {
     await s.page.locator('button', {hasText: '添加我的图片'}).first().click();
     await s.page.waitForTimeout(600);
     text = await s.page.locator('.workspace-dialog').innerText();
-    check('member: adding a picture says it is private and never published', text.includes('只在你的画框上展示') && text.includes('不会在 Miowl ArtFrame 上架') && !text.includes('作者'));
+    check('member: adding a picture says it is private and never published', text.includes('只在你的画框上展示') && text.includes('不会在 Miowl 上架') && !text.includes('作者'));
     if (OUT) await s.page.screenshot({path: `${OUT}/member-upload.png`});
     await s.page.keyboard.press('Escape');
     check('member: the local player flag follows the environment', typeof status.features.local_player === 'boolean', String(status.features.local_player));

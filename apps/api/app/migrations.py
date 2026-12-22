@@ -752,6 +752,35 @@ def m018_concept_store(conn) -> None:
                          (json.dumps(saved, ensure_ascii=False), now))
 
 
+
+def m019_miowl_brand(conn) -> None:
+    """Finish the brand rename to Miowl and record the verified 8-inch 4:3 panel.
+
+    The previous migration used the working name "Miowl ArtFrame" while the public brand was
+    still being decided. This one shortens every stored surface to Miowl (products, showcases,
+    device models, saved website copy and the SEO organisation) and replaces the 8-inch
+    resolution placeholder with the information the supplier confirmed: a 4:3 panel. The
+    artist agreement versions are deliberately left untouched: they are signed documents and
+    a brand change there needs a new version and a fresh signature.
+    """
+    for column in ('name_zh', 'name_en', 'summary_zh', 'summary_en', 'specs_zh', 'specs_en'):
+        conn.execute(f"""UPDATE store_products SET {column}=REPLACE({column},'Miowl ArtFrame','Miowl')
+                         WHERE {column} LIKE '%Miowl ArtFrame%'""")
+    conn.execute("UPDATE artworks SET creator=REPLACE(creator,'Miowl ArtFrame','Miowl') WHERE creator LIKE '%Miowl ArtFrame%'")
+    conn.execute("UPDATE devices SET model=REPLACE(model,'ArtFrame','Miowl') WHERE model LIKE 'ArtFrame%'")
+    conn.execute("""UPDATE store_products
+                    SET specs_zh=REPLACE(specs_zh,'分辨率：待确认（4:3 画幅）','画幅：4:3（原厂确认）'),
+                        specs_en=REPLACE(specs_en,'Resolution: to be confirmed (4:3)','Aspect ratio: 4:3 (confirmed)')
+                    WHERE specs_zh LIKE '%分辨率：待确认（4:3 画幅）%' OR specs_en LIKE '%Resolution: to be confirmed (4:3)%'""")
+    conn.execute("UPDATE store_products SET specs_zh=REPLACE(specs_zh,'屏幕：8英寸','屏幕：8 英寸') WHERE specs_zh LIKE '%屏幕：8英寸%'")
+    conn.execute("""UPDATE site_documents
+                    SET draft=REPLACE(draft,'Miowl ArtFrame','Miowl'),
+                        published=REPLACE(published,'Miowl ArtFrame','Miowl')
+                    WHERE draft LIKE '%Miowl ArtFrame%' OR published LIKE '%Miowl ArtFrame%'""")
+    conn.execute("""UPDATE platform_settings SET value=REPLACE(value,'Miowl ArtFrame','Miowl')
+                    WHERE key='seo' AND value LIKE '%Miowl ArtFrame%'""")
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -771,6 +800,7 @@ MIGRATIONS = [
     (16, 'collecting_and_fit', m016_collecting_and_fit),
     (17, 'categories_and_ai', m017_categories_and_ai),
     (18, 'concept_store', m018_concept_store),
+    (19, 'miowl_brand', m019_miowl_brand),
 ]
 
 

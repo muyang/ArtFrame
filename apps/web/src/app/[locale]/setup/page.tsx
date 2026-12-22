@@ -7,7 +7,7 @@ import {getWebsite} from '@/lib/website-server';
 export async function generateMetadata({params}: {params: Promise<{locale: string}>}): Promise<Metadata> {
   const {locale} = await params;
   const [t, {site}] = await Promise.all([getTranslations({locale}), getWebsite()]);
-  return {title: `${t('setupTitle')} · ${site.brand.name || 'Miowl ArtFrame'}`, robots: {index: false}};
+  return {title: `${t('setupTitle')} · ${site.brand.name || 'Miowl'}`, robots: {index: false}};
 }
 
 /** Set up a new frame with the code on its screen (and the account it belongs to). */

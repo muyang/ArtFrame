@@ -42,7 +42,7 @@ def test_a_new_frame_opens_an_account_when_sign_up_is_closed(client):
     assert client.put(f'{V1}/admin/settings', json={'open_signup': False}).status_code == 200
     code = new_frame(client, 'AF-SETUP-1')
     visitor = fresh()
-    assert visitor.post(f'{V1}/devices/check-code', json={'pair_code': code}).json() == {'model': 'ArtFrame DIY 15.6'}
+    assert visitor.post(f'{V1}/devices/check-code', json={'pair_code': code}).json() == {'model': 'Miowl DIY 15.6'}
     assert visitor.post(f'{V1}/devices/check-code', json={'pair_code': '12345'}).status_code == 422
 
     account = {'email': 'li@example.com', 'name': 'Li Na', 'password': PASSWORD, 'workspace_name': "Li Na's home"}

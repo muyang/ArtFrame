@@ -1698,7 +1698,7 @@
             "type": "string"
           },
           "name": {
-            "default": "Miowl ArtFrame",
+            "default": "Miowl",
             "maxLength": 80,
             "title": "Name",
             "type": "string"
@@ -2305,7 +2305,7 @@
             "type": "string"
           },
           "model": {
-            "default": "ArtFrame DIY 15.6",
+            "default": "Miowl DIY 15.6",
             "maxLength": 80,
             "title": "Model",
             "type": "string"
@@ -3930,8 +3930,8 @@
     }
   },
   "info": {
-    "description": "Versioned API for the ArtFrame console, frame agents and integrations. Browser clients authenticate with the session cookie and must send `X-ArtFrame-CSRF: 1` on writes.",
-    "title": "ArtFrame API",
+    "description": "Versioned API for the Miowl console, frame agents and integrations. Browser clients authenticate with the session cookie and must send `X-ArtFrame-CSRF: 1` on writes.",
+    "title": "Miowl API",
     "version": "1.0.0-rc.3"
   },
   "openapi": "3.1.0",

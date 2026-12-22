@@ -156,7 +156,7 @@ function BatchUpload({onClose, onDone}: {onClose: () => void; onDone: () => Prom
   const t = useTranslations();
   const [rows, setRows] = useState<Row[]>([]);
   const [category, setCategory] = useState('photography');
-  const [creator, setCreator] = useState('Miowl ArtFrame');
+  const [creator, setCreator] = useState('Miowl Studio');
   const [description, setDescription] = useState('');
   const [publish, setPublish] = useState(true);
   const [rights, setRights] = useState(false);

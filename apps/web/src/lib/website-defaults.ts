@@ -12,7 +12,7 @@ const button = (key: Key, href: string, style: 'primary' | 'secondary' | 'link' 
 
 export const DEFAULT_SITE: SiteDoc = {
   theme: {preset: 'gallery', ...PRESETS.gallery},
-  brand: {name: 'Miowl ArtFrame', dot: true, image: '', tagline: m('storeFooterTagline')},
+  brand: {name: 'Miowl', dot: true, image: '', tagline: m('storeFooterTagline')},
   nav: {
     items: [{label: m('storeNav_frames'), href: '/frames'}, {label: m('storeNav_art'), href: '/art'}, {label: m('storeNav_artists'), href: '/artists'},
       {label: m('storeNav_membership'), href: '/membership'}, {label: m('storeNav_help'), href: '/help'}],
@@ -31,7 +31,7 @@ export const DEFAULT_SITE: SiteDoc = {
     note: {},
   },
   banner: {enabled: false, text: {}, href: '', tone: 'accent'},
-  seo: {title: {zh: 'Miowl ArtFrame · 让艺术，住进生活', en: 'Miowl ArtFrame · Art for every space'}, description: m('landingMetaDescription')},
+  seo: {title: {zh: 'Miowl · 让艺术，住进生活', en: 'Miowl · Art for every space'}, description: m('landingMetaDescription')},
   labels: {},
 };
 

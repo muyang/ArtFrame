@@ -1,7 +1,7 @@
 """Hardware store: products managed in the console, order requests from the buyer website, back-office origin guard."""
 from fastapi.testclient import TestClient
 
-from apps.api.app import config, main
+from apps.api.app import config, main, migrations
 from conftest import CSRF
 from test_portals import V1, artist_client
 
@@ -26,6 +26,7 @@ def test_frames_on_sale_are_public_and_managed_in_the_console(client):
     assert listed['currency'] == 'CNY' and [p['id'] for p in listed['items']] == ['fr_156', 'fr_156_wall4']
     assert listed['items'][0]['price_cents'] == 129900 and listed['items'][1]['panels'] == 4
     assert all(p['concept'] for p in listed['items'])                         # starter line-up is a concept, not stock
+    assert all('ArtFrame' not in p['name_zh'] and 'ArtFrame' not in p['name_en'] for p in listed['items'])
     assert all(p['stock'] == 'concept' for p in listed['items'])              # and the public API never says "in stock"
 
     created = client.post(f'{V1}/admin/products', json=PRODUCT)
@@ -160,3 +161,18 @@ def test_back_office_apis_only_answer_the_console_origin(client, monkeypatch):
     assert client.get(f'{V1}/store/products', headers=store).status_code == 200
     assert client.get(f'{V1}/devices', headers=store).status_code == 200
     assert client.get(f'{V1}/auth/me', headers=store).status_code == 200
+
+
+def test_brand_migration_shortens_miowl_and_confirms_the_4_3_panel(client):
+    """m019: the working brand "Miowl ArtFrame" and the unverified pixel count are replaced by the facts."""
+    created = client.post(f'{V1}/admin/products', json={**PRODUCT, 'name_zh': 'Miowl ArtFrame Classic', 'name_en': 'Miowl ArtFrame Classic',
+        'specs_zh': '屏幕：8英寸 IPS 哑光防眩光\n分辨率：待确认（4:3 画幅）',
+        'specs_en': 'Screen: 8″ IPS, matte anti-glare\nResolution: to be confirmed (4:3)',
+        'aspect': '4:3', 'concept': True})
+    assert created.status_code == 201, created.text
+    with main.db() as conn:
+        migrations.m019_miowl_brand(conn)
+    saved = client.get(f'{V1}/store/products/{created.json()["id"]}').json()
+    assert saved['name_zh'] == 'Miowl Classic' and saved['name_en'] == 'Miowl Classic'
+    assert '画幅：4:3（原厂确认）' in saved['specs_zh'] and '分辨率' not in saved['specs_zh']
+    assert 'Aspect ratio: 4:3 (confirmed)' in saved['specs_en'] and 'Resolution' not in saved['specs_en']

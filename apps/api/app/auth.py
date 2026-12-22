@@ -416,7 +416,7 @@ def claim_device(conn, device, workspace_id: str, name: str, user_id: str, ip: s
     """Activate a frame in a home. Returns True when this started (or refreshed) the home's membership: the first
     activation of a hardware frame includes a membership period (see membership.py)."""
     from . import membership
-    name = name.strip() or (device['model'] or 'Miowl ArtFrame')
+    name = name.strip() or (device['model'] or 'Miowl')
     conn.execute('UPDATE devices SET is_bound=1,workspace_id=?,name=?,pair_hash=NULL,pair_expires=NULL WHERE id=? AND is_bound=0',
                  (workspace_id, name[:80], device['id']))
     audit(conn, workspace_id, user_id, 'device.paired', device['id'], {'name': name[:80]}, ip)

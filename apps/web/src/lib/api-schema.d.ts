@@ -4432,7 +4432,7 @@ export interface components {
             legal_name: string;
             /**
              * Name
-             * @default Miowl ArtFrame
+             * @default Miowl
              */
             name: string;
             /**
@@ -4767,7 +4767,7 @@ export interface components {
             device_sn: string;
             /**
              * Model
-             * @default ArtFrame DIY 15.6
+             * @default Miowl DIY 15.6
              */
             model: string;
             /**

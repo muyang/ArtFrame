@@ -155,7 +155,7 @@ export default function CommercePanel({devices}: {devices: Device[]}) {
       </section>}
       {section === 'earnings' && <>
         <section className="commerce-section"><div className="section-heading"><h2>{t('billingRoyaltyStatement')}</h2><label className="field-label">{t('billingStatementMonth')}<input type="month" value={month || data.month} onChange={e => {setMonth(e.target.value); setError('');}}/></label></div>
-          {data.earnings.map(row => <div className="commerce-line" key={row.account}><strong>{row.account === 'royalty:studio' ? 'Miowl ArtFrame Studio' : t(`billing_${row.account.slice(8)}`)}</strong><span>{t('billingCreditAmount', {amount: row.amount})}</span></div>)}
+          {data.earnings.map(row => <div className="commerce-line" key={row.account}><strong>{row.account === 'royalty:studio' ? 'Miowl Studio' : t(`billing_${row.account.slice(8)}`)}</strong><span>{t('billingCreditAmount', {amount: row.amount})}</span></div>)}
           {!data.earnings.length && <p>{t('billingNoEarnings')}</p>}
           <button className="button" disabled={busy} onClick={() => void perform(async () => {await api('/api/commerce/subscription-pools/settle-test', {});}, 'billingSettleDone')}>{t('billingSettlePools')}</button>
         </section>

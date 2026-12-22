@@ -79,7 +79,7 @@ AI_USE = {'blue': ('assisted', '由画家本人的小稿经 AI 放大'), 'geomet
 LIVING = ('ridges', 'moon', 'horizon')
 CROPPABLE = {'horizon': (50, 55), 'blue': (50, 50), 'colour_field': (50, 50), 'concentric': (50, 50), 'ridges': (62, 38)}
 LEAVING = ('fine_lines', 21)  # a work in its withdrawal notice period: leaves in this many days
-FRAME_MODEL = 'ArtFrame 15.6″'
+FRAME_MODEL = 'Miowl 15.6″'
 WALL_ID, WALL_FRAMES = 'sg_test_study', ('AF-TEST-02', 'AF-TEST-03')
 
 # key (a piece of sample_art), owner, status, 中文名, English title, category, description, © year, showcase, derivatives

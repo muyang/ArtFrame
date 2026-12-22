@@ -164,8 +164,8 @@ LEGACY_PREFIX = '/api'  # unversioned alias kept for agents <= 0.4 and existing 
 
 # The interactive API reference is a development tool: a production installation does not serve it (the contract is apps/api/openapi.json).
 REFERENCE = {} if not config.settings.production else {'docs_url': None, 'redoc_url': None, 'openapi_url': None}
-app = FastAPI(title="ArtFrame API", version="1.0.0-rc.3", lifespan=lifespan, **REFERENCE,
-              description="Versioned API for the ArtFrame console, frame agents and integrations. "
+app = FastAPI(title="Miowl API", version="1.0.0-rc.3", lifespan=lifespan, **REFERENCE,
+              description="Versioned API for the Miowl console, frame agents and integrations. "
                           "Browser clients authenticate with the session cookie and must send `X-ArtFrame-CSRF: 1` on writes.")
 app.mount("/media", StaticFiles(directory=Path(__file__).resolve().parents[1] / "media"), name="media")
 router = APIRouter()
@@ -193,7 +193,7 @@ async def security_headers(request: Request, call_next):
 
 class RegisterRequest(BaseModel):
     device_sn: str = Field(pattern=r"^[A-Za-z0-9-]{3,64}$")
-    model: str = Field(default="ArtFrame DIY 15.6", max_length=80)
+    model: str = Field(default="Miowl DIY 15.6", max_length=80)
     orientation: Literal["landscape", "portrait"] = "landscape"
     aspect: Literal['16:9', '4:3', '3:2', '1:1'] = '16:9'
 
@@ -451,7 +451,7 @@ def check_pair_code(req: CodeCheck, request: Request):
         row = auth.pending_device(conn, req.pair_code)
     if not row:
         raise HTTPException(404, "invalid_or_expired_pair_code")
-    return {"model": row["model"] or "ArtFrame"}
+    return {"model": row["model"] or "Miowl"}
 
 
 @router.get("/devices")

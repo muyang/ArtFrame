@@ -27,7 +27,7 @@ export function AgreementSheet({doc}: {doc: AgreementDoc}) {
   const t = useTranslations();
   const locale = useLocale();
   return <article className="agr-sheet">
-    <header><p className="g-eyebrow">Miowl ArtFrame</p><h2>{locale === 'zh' ? doc.title_zh : doc.title_en}</h2>
+    <header><p className="g-eyebrow">Miowl</p><h2>{locale === 'zh' ? doc.title_zh : doc.title_en}</h2>
       <p className="muted">{t('agrVersion', {version: doc.version, date: formatDay(locale, doc.published_at)})}</p></header>
     <AgreementText body={locale === 'zh' ? doc.body_zh : doc.body_en}/>
   </article>;
