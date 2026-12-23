@@ -1253,3 +1253,7 @@ button.we-card-head{cursor:pointer}
 .pack-form .section-heading h3{font-size:18px;font-weight:550}
 .pack-form .check-row{align-self:end}
 @media (max-width:600px){.pack-form-grid{grid-template-columns:1fr}.pack-row{grid-template-columns:1fr}}
+.aa-draft-box{border:1px solid #eadcbd;background:#fffaf0;border-radius:14px;padding:14px 16px;display:grid;gap:8px;margin-top:4px;color:#7c673d}
+.aa-draft-box h3{font-family:var(--serif);font-size:18px;font-weight:500;color:#6f582c}
+.aa-draft-box p{font-size:12px;line-height:1.7}
+.aa-draft-box .order-actions{margin-top:2px}

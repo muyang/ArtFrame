@@ -92,3 +92,26 @@ def test_a_member_who_becomes_an_artist_signs_too(client, other):
     assert other.post(f"{V1}/artist/works/{work['id']}/submit").json()['detail'] == 'agreement_required'
     sign_agreement(other, 'Other Studio Ltd')
     assert other.post(f"{V1}/artist/works/{work['id']}/submit").status_code == 200
+
+
+def test_the_v3_draft_is_unpublished_and_can_be_edited_then_published(client):
+    painter = artist_client(signed=False)
+    before = client.get(f'{V1}/admin/agreement').json()
+    assert before['agreement']['version'] == 2 and before['draft']['next_version'] == 3
+    assert '40%' in before['draft']['body_zh'] and '40%' in before['draft']['body_en']
+    assert painter.get(f'{V1}/artist/agreement').json()['agreement']['version'] == 2
+    draft = before['draft']
+    edited = {'title_zh': draft['title_zh'], 'title_en': draft['title_en'],
+              'body_zh': draft['body_zh'] + '\n\n测试修订标记', 'body_en': draft['body_en'] + '\n\nTest revision marker'}
+    saved = client.put(f'{V1}/admin/agreement/draft', json=edited)
+    assert saved.status_code == 200 and saved.json()['body_zh'].endswith('测试修订标记')
+    after_save = client.get(f'{V1}/admin/agreement').json()
+    assert after_save['agreement']['version'] == 2 and after_save['draft']['updated_by_email'] == 'owner@example.com'
+    assert painter.get(f'{V1}/artist/agreement').json()['agreement']['version'] == 2
+    published = client.post(f'{V1}/admin/agreement/draft/publish')
+    assert published.status_code == 201 and published.json()['version'] == 3
+    after = client.get(f'{V1}/admin/agreement').json()
+    assert after['agreement']['version'] == 3 and after['draft'] is None
+    assert '测试修订标记' in client.get(f'{V1}/admin/agreement/versions/3').json()['body_zh']
+    state = painter.get(f'{V1}/artist/agreement').json()
+    assert state['agreement']['version'] == 3 and state['up_to_date'] is False

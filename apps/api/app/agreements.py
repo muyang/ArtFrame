@@ -30,6 +30,13 @@ def current(conn):
     return conn.execute(f'SELECT {VERSION_FIELDS} FROM agreement_versions ORDER BY version DESC LIMIT 1').fetchone()
 
 
+def current_draft(conn):
+    return conn.execute('''SELECT d.title_zh, d.title_en, d.body_zh, d.body_en, d.updated_at, d.updated_by,
+                                  u.email AS updated_by_email
+                           FROM agreement_drafts d LEFT JOIN users u ON u.id=d.updated_by
+                           WHERE d.id='current' ''').fetchone()
+
+
 def latest_signature(conn, user_id: str):
     return conn.execute('SELECT version, legal_name, party_type, signed_at FROM artist_signatures WHERE user_id=? ORDER BY version DESC LIMIT 1',
                         (user_id,)).fetchone()
@@ -100,13 +107,76 @@ def admin_agreement(ctx: Ctx = Depends(platform_admin)):
     """The current agreement, every version with its signature count, and how many artists are up to date."""
     with core.db() as conn:
         agreement = current(conn)
+        draft = current_draft(conn)
         versions = [dict(r) for r in conn.execute(
             '''SELECT v.version, v.title_zh, v.title_en, v.published_at, u.email AS published_by_email,
                       (SELECT COUNT(*) FROM artist_signatures s WHERE s.version=v.version) AS signatures
                FROM agreement_versions v LEFT JOIN users u ON u.id=v.published_by ORDER BY v.version DESC''')]
         artists = conn.execute('SELECT COUNT(*) FROM artist_profiles').fetchone()[0]
         signed = conn.execute('SELECT COUNT(*) FROM artist_signatures WHERE version=?', (agreement['version'],)).fetchone()[0]
-    return {'agreement': dict(agreement), 'versions': versions, 'artists': artists, 'signed_current': signed}
+    return {'agreement': dict(agreement), 'versions': versions, 'artists': artists, 'signed_current': signed,
+            'draft': ({'title_zh': draft['title_zh'], 'title_en': draft['title_en'], 'body_zh': draft['body_zh'],
+                       'body_en': draft['body_en'], 'updated_at': draft['updated_at'],
+                       'updated_by_email': draft['updated_by_email'],
+                       'next_version': agreement['version'] + 1} if draft else None)}
+
+
+def _agreement_data(req: AgreementRequest) -> dict:
+    data = {key: getattr(req, key).strip() for key in ('title_zh', 'title_en', 'body_zh', 'body_en')}
+    if not data['title_zh'] or not data['title_en'] or len(data['body_zh']) < 20 or len(data['body_en']) < 20:
+        raise HTTPException(422, 'metadata_required')
+    return data
+
+
+@admin.put('/agreement/draft')
+def save_agreement_draft(req: AgreementRequest, ctx: Ctx = Depends(platform_admin)):
+    """Save an unpublished next version for review. The current agreement and artist signing stay unchanged."""
+    data = _agreement_data(req)
+    now = time.time()
+    with core.db() as conn:
+        conn.execute("""INSERT INTO agreement_drafts(id,title_zh,title_en,body_zh,body_en,updated_by,updated_at)
+                        VALUES('current',?,?,?,?,?,?)
+                        ON CONFLICT(id) DO UPDATE SET title_zh=excluded.title_zh, title_en=excluded.title_en,
+                          body_zh=excluded.body_zh, body_en=excluded.body_en, updated_by=excluded.updated_by,
+                          updated_at=excluded.updated_at""",
+                     (*data.values(), ctx.user_id, now))
+        platform_record(ctx, 'agreement.draft_saved', str(current(conn)['version'] + 1), conn=conn)
+        draft = current_draft(conn)
+    return {'title_zh': draft['title_zh'], 'title_en': draft['title_en'], 'body_zh': draft['body_zh'],
+            'body_en': draft['body_en'], 'updated_at': draft['updated_at'], 'updated_by_email': draft['updated_by_email']}
+
+
+@admin.post('/agreement/draft/publish', status_code=201)
+def publish_agreement_draft(ctx: Ctx = Depends(platform_admin)):
+    """Publish the saved draft as the next version and start requiring signatures to it."""
+    with core.db() as conn:
+        conn.begin_immediate()
+        draft = current_draft(conn)
+        if not draft:
+            raise HTTPException(404, 'agreement_draft_not_found')
+        agreement = current(conn)
+        data = {'title_zh': draft['title_zh'], 'title_en': draft['title_en'],
+                'body_zh': draft['body_zh'], 'body_en': draft['body_en']}
+        if not data['title_zh'] or not data['title_en'] or len(data['body_zh']) < 20 or len(data['body_en']) < 20:
+            raise HTTPException(422, 'metadata_required')
+        if all(agreement[key] == value for key, value in data.items()):
+            raise HTTPException(409, 'nothing_to_publish')
+        version = agreement['version'] + 1
+        conn.execute('INSERT INTO agreement_versions(version,title_zh,title_en,body_zh,body_en,published_by,published_at) VALUES(?,?,?,?,?,?,?)',
+                     (version, *data.values(), ctx.user_id, time.time()))
+        conn.execute("DELETE FROM agreement_drafts WHERE id='current'")
+        platform_record(ctx, 'agreement.published', str(version), {'source': 'draft'}, conn=conn)
+        return dict(current(conn))
+
+
+@admin.delete('/agreement/draft')
+def discard_agreement_draft(ctx: Ctx = Depends(platform_admin)):
+    with core.db() as conn:
+        if not conn.execute("SELECT 1 FROM agreement_drafts WHERE id='current'").fetchone():
+            raise HTTPException(404, 'agreement_draft_not_found')
+        conn.execute("DELETE FROM agreement_drafts WHERE id='current'")
+        platform_record(ctx, 'agreement.draft_discarded', str(current(conn)['version'] + 1), conn=conn)
+    return {'status': 'discarded'}
 
 
 @admin.get('/agreement/versions/{version}')
@@ -122,9 +192,7 @@ def agreement_version(version: int, ctx: Ctx = Depends(platform_admin)):
 @admin.post('/agreement', status_code=201)
 def publish_agreement(req: AgreementRequest, ctx: Ctx = Depends(platform_admin)):
     """Publish a new version. Artists accept it before their next submission; published works are not affected."""
-    data = {key: getattr(req, key).strip() for key in ('title_zh', 'title_en', 'body_zh', 'body_en')}
-    if not data['title_zh'] or not data['title_en'] or len(data['body_zh']) < 20 or len(data['body_en']) < 20:
-        raise HTTPException(422, 'metadata_required')
+    data = _agreement_data(req)
     with core.db() as conn:
         conn.begin_immediate()
         agreement = current(conn)
@@ -133,5 +201,6 @@ def publish_agreement(req: AgreementRequest, ctx: Ctx = Depends(platform_admin))
         version = agreement['version'] + 1
         conn.execute('INSERT INTO agreement_versions(version,title_zh,title_en,body_zh,body_en,published_by,published_at) VALUES(?,?,?,?,?,?,?)',
                      (version, *data.values(), ctx.user_id, time.time()))
+        conn.execute("DELETE FROM agreement_drafts WHERE id='current'")
         platform_record(ctx, 'agreement.published', str(version), conn=conn)
         return dict(current(conn))

@@ -4712,6 +4712,83 @@
         ]
       }
     },
+    "/api/v1/admin/agreement/draft": {
+      "delete": {
+        "operationId": "discard_agreement_draft_api_v1_admin_agreement_draft_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Discard Agreement Draft",
+        "tags": [
+          "Admin portal"
+        ]
+      },
+      "put": {
+        "description": "Save an unpublished next version for review. The current agreement and artist signing stay unchanged.",
+        "operationId": "save_agreement_draft_api_v1_admin_agreement_draft_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgreementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Agreement Draft",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/agreement/draft/publish": {
+      "post": {
+        "description": "Publish the saved draft as the next version and start requiring signatures to it.",
+        "operationId": "publish_agreement_draft_api_v1_admin_agreement_draft_publish_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Publish Agreement Draft",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
     "/api/v1/admin/agreement/versions/{version}": {
       "get": {
         "description": "The full text of one version (what its signers agreed to).",

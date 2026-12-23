@@ -12,7 +12,9 @@ import {formatDay} from '../shell/gallery';
 import {AgreementDoc, AgreementSheet} from './artist-agreement';
 
 type Version = {version: number; title_zh: string; title_en: string; published_at: number; published_by_email: string | null; signatures: number};
-type Data = {agreement: AgreementDoc; versions: Version[]; artists: number; signed_current: number};
+type AgreementDraft = Pick<AgreementDoc, 'title_zh' | 'title_en' | 'body_zh' | 'body_en'> & {updated_at: number;
+  updated_by_email: string | null; next_version: number};
+type Data = {agreement: AgreementDoc; versions: Version[]; artists: number; signed_current: number; draft: AgreementDraft | null};
 
 export function AgreementPanel({onNotice, onChanged}: {onNotice: (k: string) => void; onChanged: () => Promise<void>}) {
   const t = useTranslations();
@@ -26,9 +28,24 @@ export function AgreementPanel({onNotice, onChanged}: {onNotice: (k: string) => 
   const a = data.agreement;
   async function publish(event: React.FormEvent) {
     event.preventDefault();
-    if (!draft || !window.confirm(t('aaPublishConfirm', {count: data!.artists}))) return;
+    if (!draft || !window.confirm(t('aaDraftPublishConfirm', {version: data!.agreement.version + 1}))) return;
     setBusy(true);
-    try {await api('/api/admin/agreement', draft); setDraft(null); onNotice('aaPublished'); await load(); await onChanged();}
+    try {
+      await api('/api/admin/agreement/draft', draft, 'PUT');
+      await api('/api/admin/agreement/draft/publish', {});
+      setDraft(null); onNotice('aaPublished'); await load(); await onChanged();
+    } catch (e) {onNotice(errorKey(e));} finally {setBusy(false);}
+  }
+  async function saveDraft() {
+    if (!draft) return;
+    setBusy(true);
+    try {await api('/api/admin/agreement/draft', draft, 'PUT'); setDraft(null); onNotice('aaDraftSaved'); await load();}
+    catch (e) {onNotice(errorKey(e));} finally {setBusy(false);}
+  }
+  async function discardDraft() {
+    if (!data?.draft || !window.confirm(t('aaDraftDiscardConfirm'))) return;
+    setBusy(true);
+    try {await api('/api/admin/agreement/draft', {}, 'DELETE'); onNotice('aaDraftDiscarded'); await load();}
     catch (e) {onNotice(errorKey(e));} finally {setBusy(false);}
   }
   const set = (key: keyof NonNullable<typeof draft>, value: string) => setDraft(old => old && {...old, [key]: value});
@@ -47,6 +64,7 @@ export function AgreementPanel({onNotice, onChanged}: {onNotice: (k: string) => 
       </div>
       <p className="help-text">{t('aaFormatHint')}</p>
       <div className="order-actions">
+        <button type="button" className="button" disabled={busy} onClick={() => void saveDraft()}>{t('aaSaveDraft')}</button>
         <button className="button primary" disabled={busy}><Send size={16}/>{t('aaPublish', {version: a.version + 1})}</button>
         <button type="button" className="button" disabled={busy} onClick={() => setDraft(null)}>{t('cancel')}</button>
       </div>
@@ -58,8 +76,16 @@ export function AgreementPanel({onNotice, onChanged}: {onNotice: (k: string) => 
           <span><strong>{t('aaVersionN', {version: v.version})}</strong><small>{formatDay(locale, v.published_at)}{v.published_by_email ? ` · ${v.published_by_email}` : ''}</small></span>
           <span className="tag tag-muted">{t('aaSignatures', {count: v.signatures})}</span>
         </li>)}</ul>
-        <button className="button primary" onClick={() => setDraft({title_zh: a.title_zh, title_en: a.title_en, body_zh: a.body_zh, body_en: a.body_en})}><FilePen size={16}/>{t('aaEdit')}</button>
+        <button className="button primary" onClick={() => setDraft(data.draft ? {title_zh: data.draft.title_zh, title_en: data.draft.title_en, body_zh: data.draft.body_zh, body_en: data.draft.body_en} : {title_zh: a.title_zh, title_en: a.title_en, body_zh: a.body_zh, body_en: a.body_en})}><FilePen size={16}/>{t(data.draft ? 'aaEditDraft' : 'aaEdit')}</button>
         <p className="help-text">{t('aaEditHint')}</p>
+        {data.draft && <div className="aa-draft-box">
+          <h3>{t('aaDraftTitle')}</h3>
+          <p>{t('aaDraftHint', {version: data.draft.next_version, current: a.version})}</p>
+          <p className="muted">{t('aaDraftUpdated', {date: formatDay(locale, data.draft.updated_at), who: data.draft.updated_by_email ? ` · ${data.draft.updated_by_email}` : ''})}</p>
+          <div className="order-actions">
+            <button type="button" className="button small" disabled={busy} onClick={() => void discardDraft()}>{t('aaDraftDiscard')}</button>
+          </div>
+        </div>}
       </div></aside>
     </div>}
   </section>;

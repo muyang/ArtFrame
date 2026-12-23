@@ -1124,6 +1124,23 @@ def m033_ai_packs(conn) -> None:
         'CREATE INDEX IF NOT EXISTS ai_packs_active ON ai_packs(active, sort)'])
 
 
+def m034_agreement_draft(conn) -> None:
+    """A separate unpublished agreement draft, seeded with the Miowl v3 text for legal review."""
+    from .agreement_v3_draft import BODY_EN, BODY_ZH, TITLE_EN, TITLE_ZH
+    conn.script([f'''CREATE TABLE IF NOT EXISTS agreement_drafts (
+          id TEXT PRIMARY KEY CHECK(id='current'),
+          title_zh TEXT NOT NULL,
+          title_en TEXT NOT NULL,
+          body_zh TEXT NOT NULL,
+          body_en TEXT NOT NULL,
+          updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+          updated_at {F} NOT NULL)'''])
+    if not conn.execute('SELECT 1 FROM agreement_versions WHERE version>=3').fetchone():
+        conn.execute("""INSERT INTO agreement_drafts(id,title_zh,title_en,body_zh,body_en,updated_by,updated_at)
+                        VALUES('current',?,?,?,?,NULL,?) ON CONFLICT(id) DO NOTHING""",
+                     (TITLE_ZH, TITLE_EN, BODY_ZH, BODY_EN, time.time()))
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -1158,6 +1175,7 @@ MIGRATIONS = [
     (31, 'ai_usage_cost', m031_ai_usage_cost),
     (32, 'space_records', m032_space_records),
     (33, 'ai_packs', m033_ai_packs),
+    (34, 'agreement_draft', m034_agreement_draft),
 ]
 
 

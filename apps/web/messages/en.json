@@ -3258,5 +3258,16 @@
   "labPacksBody": "When the Studio quota runs out, these packs can be added. During the pilot Miowl arranges activation.",
   "labPackLineImage": "{name} · {units} images · {price}",
   "labPackLineVideo": "{name} · {units} seconds · {price}",
-  "aiPackInactive": "Inactive"
+  "aiPackInactive": "Inactive",
+  "aaDraftTitle": "Unpublished draft",
+  "aaDraftHint": "This is the draft for version {version}, not yet in force. Artists must still sign version {current}; complete legal review before publishing.",
+  "aaDraftUpdated": "Last saved: {date}{who}",
+  "aaEditDraft": "Edit draft",
+  "aaPublishDraft": "Publish draft (version {version})",
+  "aaDraftPublishConfirm": "Publishing version {version} requires every artist to sign it before their next submission. Current version and signatures stay unchanged. Publish?",
+  "aaDraftSaved": "Draft saved",
+  "aaDraftDiscard": "Discard draft",
+  "aaDraftDiscardConfirm": "Discard the unpublished draft?",
+  "aaDraftDiscarded": "Draft discarded",
+  "aaSaveDraft": "Save draft"
 }

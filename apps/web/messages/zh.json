@@ -3258,5 +3258,16 @@
   "labPacksBody": "Studio 额度用完后可加购以下额度包；当前试点由 Miowl 团队协助开通。",
   "labPackLineImage": "{name} · {units} 张 · {price}",
   "labPackLineVideo": "{name} · {units} 秒 · {price}",
-  "aiPackInactive": "已停用"
+  "aiPackInactive": "已停用",
+  "aaDraftTitle": "未发布草稿",
+  "aaDraftHint": "这是第 {version} 版草稿，尚未生效。当前艺术家仍需签署第 {current} 版；请完成法务审阅后再发布。",
+  "aaDraftUpdated": "最近保存：{date}{who}",
+  "aaEditDraft": "编辑草稿",
+  "aaPublishDraft": "发布草稿（第 {version} 版）",
+  "aaDraftPublishConfirm": "发布后，所有艺术家需在下次投稿前签署第 {version} 版；当前版本和已签署记录保持不变。确定发布？",
+  "aaDraftSaved": "草稿已保存",
+  "aaDraftDiscard": "丢弃草稿",
+  "aaDraftDiscardConfirm": "确定丢弃当前未发布草稿？",
+  "aaDraftDiscarded": "草稿已丢弃",
+  "aaSaveDraft": "保存草稿"
 }
