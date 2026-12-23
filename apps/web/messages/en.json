@@ -3216,5 +3216,11 @@
   "billingAuditIssue_refunded_at_missing": "Refunded order has no refund timestamp",
   "billingRevenueShort": "Received",
   "billingRefundShort": "Refunded",
-  "space_membership_not_available": "Managed spaces are billed monthly by the platform and do not use home membership plans."
+  "space_membership_not_available": "Managed spaces are billed monthly by the platform and do not use home membership plans.",
+  "spaceInviteCustomer": "Invite customer",
+  "spaceInviteTitle": "Invite customer workspace",
+  "spaceInviteBody": "Send this link to {email}. On acceptance they become an administrator of this space workspace. The link is shown once and expires in 7 days.",
+  "spaceInviteNote": "The customer uses the existing workspace owner portal, not a separate enterprise backend. Space content still depends on a paid monthly period.",
+  "spaceInviteCreated": "Customer invitation link created",
+  "spaceInviteExpires": "Expires {date}"
 }

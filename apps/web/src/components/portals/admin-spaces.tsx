@@ -2,11 +2,12 @@
 /** The B2B inquiry pipeline and managed space subscriptions. */
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
-import {Download} from 'lucide-react';
+import {Copy, Download} from 'lucide-react';
 import {api, downloadFile, errorKey, formatTime} from '@/lib/api';
 import Modal from '../modal';
 import {formatDay} from '../shell/gallery';
 import {Kpi} from '../shell/ui';
+import {useSites} from '@/lib/site';
 
 const STATUSES = ['new', 'contacted', 'qualified', 'won', 'lost'] as const;
 type SpaceInquiry = {id: string; company: string; contact_name: string; email: string; phone: string; city: string;
@@ -22,6 +23,7 @@ type Space = {id: string; inquiry_id: string; name: string; contact_name: string
   period_end: number | null; started_at: number | null; paused_at: number | null; ended_at: number | null; status_note: string;
   created_at: number; updated_at: number; orders: SpaceOrder[]};
 type SpaceList = {items: Space[]; counts: Record<string, number>; total: number};
+type SpaceInvite = {space: string; email: string; link: string; expires_at: number};
 type SpaceRecord = {id: string; space_id: string; kind: 'deployment' | 'monthly' | 'authorization' | 'exit' | 'other';
   period: string; content_summary: string; authorization_summary: string; notes: string; created_by: string | null;
   created_by_email: string; created_at: number};
@@ -36,6 +38,8 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
   const [selected, setSelected] = useState<SpaceInquiry | null>(null);
   const [busySpace, setBusySpace] = useState('');
   const [recordsFor, setRecordsFor] = useState<Space | null>(null);
+  const [invite, setInvite] = useState<SpaceInvite | null>(null);
+  const sites = useSites();
   const load = useCallback(async () => {
     try {
       const [inquiries, active] = await Promise.all([api<Spaces>('/api/admin/space-inquiries'), api<SpaceList>('/api/admin/spaces')]);
@@ -51,6 +55,15 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
     setBusySpace(space.id);
     try {await api(`/api/admin/spaces/${space.id}/invoices`, {}); onNotice('spaceInvoiceCreated'); await load();}
     catch (e) {onNotice(errorKey(e));} finally {setBusySpace('');}
+  }
+  async function inviteCustomer(space: Space) {
+    setBusySpace(space.id);
+    try {
+      const created = await api<{path: string; email: string; expires_at: number}>(`/api/admin/spaces/${space.id}/invite`, {});
+      const origin = sites.store || window.location.origin;
+      setInvite({space: space.name, email: created.email, link: `${origin}/${locale}${created.path}`, expires_at: created.expires_at});
+      onNotice('spaceInviteCreated');
+    } catch (e) {onNotice(errorKey(e));} finally {setBusySpace('');}
   }
   async function applySpaceStatus(space: Space, action: 'pause' | 'resume' | 'end') {
     const confirm = action === 'pause' ? t('spacePauseConfirm') : action === 'resume' ? t('spaceResumeConfirm') : t('spaceEndConfirm');
@@ -114,6 +127,7 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
               <span>{row.period_end ? formatDay(locale, row.period_end) : '—'}</span>
               <span className="space-actions">
                 <button type="button" className="button small" onClick={() => setRecordsFor(row)}>{t('spaceRecords')}</button>
+                {row.status !== 'ended' && <button type="button" className="button small" disabled={busySpace === row.id} onClick={() => void inviteCustomer(row)}>{t('spaceInviteCustomer')}</button>}
                 {row.status === 'active' && !pendingMonthly && <button type="button" className="button small" disabled={busySpace === row.id} onClick={() => void nextInvoice(row)}>{t('spaceNextInvoice')}</button>}
                 {row.status === 'active' && pendingMonthly && <small>{t('spaceInvoicePending')}</small>}
                 {row.status === 'active' && <button type="button" className="button small" disabled={busySpace === row.id} onClick={() => void applySpaceStatus(row, 'pause')}>{t('spacePause')}</button>}
@@ -126,6 +140,16 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
     </section>
     {selected && <InquiryDialog inquiry={selected} onClose={() => setSelected(null)} onChanged={async () => {setSelected(null); await load(); onChanged();}} onNotice={onNotice}/>}
     {recordsFor && <SpaceRecordsDialog space={recordsFor} onClose={() => setRecordsFor(null)} onNotice={onNotice}/>}
+    {invite && <Modal title={t('spaceInviteTitle')} onClose={() => setInvite(null)}>
+      <div className="invite-link">
+        <p>{t('spaceInviteBody', {email: invite.email})}</p>
+        <code>{invite.link}</code>
+        <button className="button small" onClick={() => {void navigator.clipboard?.writeText(invite.link); onNotice('teamLinkCopied');}}><Copy size={15}/>{t('teamCopy')}</button>
+        <p className="help-text">{t('spaceInviteNote')}</p>
+        <p className="help-text">{t('spaceInviteExpires', {date: formatTime(locale, invite.expires_at)})}</p>
+      </div>
+      <div className="modal-actions"><button type="button" className="button" onClick={() => setInvite(null)}>{t('close')}</button></div>
+    </Modal>}
   </>;
 }
 

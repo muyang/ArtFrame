@@ -3216,5 +3216,11 @@
   "billingAuditIssue_refunded_at_missing": "已退款订单缺少退款时间",
   "billingRevenueShort": "已收",
   "billingRefundShort": "已退",
-  "space_membership_not_available": "空间订阅使用平台月费账单，不能购买家庭会员套餐。"
+  "space_membership_not_available": "空间订阅使用平台月费账单，不能购买家庭会员套餐。",
+  "spaceInviteCustomer": "邀请客户",
+  "spaceInviteTitle": "邀请客户工作区",
+  "spaceInviteBody": "将下方链接发送给 {email}。对方接受后成为该空间工作区的管理员；链接只显示一次，7 天内有效。",
+  "spaceInviteNote": "客户使用现有工作区 Owner 门户，不是独立企业后台。空间内容仍按已付费月费周期控制。",
+  "spaceInviteCreated": "客户邀请链接已生成",
+  "spaceInviteExpires": "有效期至 {date}"
 }

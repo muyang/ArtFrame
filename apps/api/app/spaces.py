@@ -402,6 +402,32 @@ def add_space_record(space_id: str, req: SpaceRecordRequest, ctx: Ctx = Depends(
     return record_out(row)
 
 
+@admin.post('/spaces/{space_id}/invite', status_code=201)
+def invite_space_customer(space_id: str, ctx: Ctx = Depends(platform_admin)):
+    """Create a one-time workspace invitation for the space contact (admin role in that space's workspace)."""
+    now = time.time()
+    with core.db() as conn:
+        conn.begin_immediate()
+        space = _space(conn, space_id)
+        if space['status'] == 'ended':
+            raise HTTPException(409, 'space_already_ended')
+        email = normalize_email(space['email'])
+        if conn.execute("""SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id
+                           WHERE m.workspace_id=? AND u.email=?""", (space['workspace_id'], email)).fetchone():
+            raise HTTPException(409, 'already_member')
+        conn.execute("""UPDATE invitations SET revoked_at=? WHERE workspace_id=? AND email=?
+                        AND accepted_at IS NULL AND revoked_at IS NULL""", (now, space['workspace_id'], email))
+        token = secrets.token_urlsafe(32)
+        invite_id = 'inv_' + secrets.token_hex(12)
+        conn.execute("""INSERT INTO invitations(id,workspace_id,email,role,token_hash,invited_by,created_at,expires_at)
+                        VALUES(?,?,?,?,?,?,?,?)""",
+                     (invite_id, space['workspace_id'], email, 'admin', auth.token_hash(token), ctx.user_id, now,
+                      now + auth.INVITE_TTL))
+        platform_record(ctx, 'space.customer_invited', space_id, {'email': email, 'role': 'admin'}, conn=conn)
+    return {'id': invite_id, 'token': token, 'path': f'/invite?token={token}', 'email': email, 'role': 'admin',
+            'expires_at': now + auth.INVITE_TTL}
+
+
 @admin.get('/space-inquiries.csv')
 def export_space_inquiries(ctx: Ctx = Depends(platform_admin)):
     with core.db() as conn:

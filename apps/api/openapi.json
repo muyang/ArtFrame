@@ -8463,6 +8463,47 @@
         ]
       }
     },
+    "/api/v1/admin/spaces/{space_id}/invite": {
+      "post": {
+        "description": "Create a one-time workspace invitation for the space contact (admin role in that space's workspace).",
+        "operationId": "invite_space_customer_api_v1_admin_spaces__space_id__invite_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invite Space Customer",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
     "/api/v1/admin/spaces/{space_id}/invoices": {
       "post": {
         "description": "Create the next monthly invoice after the previous one is paid and the space is active.",

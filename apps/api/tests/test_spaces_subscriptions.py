@@ -224,3 +224,32 @@ def test_a_managed_space_does_not_get_home_membership_or_self_serve_billing(clie
         assert checkout.status_code == 409 and checkout.json()['detail'] == 'space_membership_not_available'
     finally:
         client.post('/api/v1/auth/switch-workspace', json={'workspace_id': client.workspace_id})
+
+
+def test_space_contact_can_be_invited_to_the_workspace(client, other):
+    from fastapi.testclient import TestClient
+    from conftest import CSRF, PASSWORD
+    assert client.post(f'{V1}/space-inquiries', json={**INQUIRY, 'screens': 1}).status_code == 201
+    inquiry = client.get(f'{V1}/admin/space-inquiries').json()['items'][0]
+    space = _activate(client, inquiry)['space']
+    first = client.post(f"{V1}/admin/spaces/{space['id']}/invite")
+    second = client.post(f"{V1}/admin/spaces/{space['id']}/invite")
+    assert first.status_code == 201 and second.status_code == 201
+    assert first.json()['id'] != second.json()['id'] and second.json()['role'] == 'admin'
+    anon = TestClient(main.app)
+    assert anon.get(f"{V1}/auth/invitations/{first.json()['token']}").status_code == 404
+    preview = anon.get(f"{V1}/auth/invitations/{second.json()['token']}").json()
+    assert preview['email'] == INQUIRY['email'] and preview['role'] == 'admin' and preview['has_account'] is False
+    joiner = TestClient(main.app)
+    joiner.headers.update(CSRF)
+    accepted = joiner.post(f'{V1}/auth/accept-invite', json={'token': second.json()['token'], 'name': 'Li Wei',
+                                                              'password': PASSWORD})
+    assert accepted.status_code == 200, accepted.text
+    assert joiner.get(f'{V1}/auth/me').json()['role'] == 'admin'
+    assert joiner.get(f'{V1}/auth/me').json()['workspace_id'] == space['workspace_id']
+    already = client.post(f"{V1}/admin/spaces/{space['id']}/invite")
+    assert already.status_code == 409 and already.json()['detail'] == 'already_member'
+    assert other.post(f"{V1}/admin/spaces/{space['id']}/invite").status_code == 403
+    assert client.post(f"{V1}/admin/spaces/{space['id']}/end", json={}).status_code == 200
+    ended = client.post(f"{V1}/admin/spaces/{space['id']}/invite")
+    assert ended.status_code == 409 and ended.json()['detail'] == 'space_already_ended'
