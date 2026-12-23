@@ -1074,6 +1074,14 @@ def m029_preorder_review(conn) -> None:
     conn.execute('CREATE INDEX IF NOT EXISTS store_trials_preorder_status ON store_trials(preorder, preorder_status)')
 
 
+
+def m030_space_lifecycle(conn) -> None:
+    """Pause/resume/end timestamps and reason text for managed spaces."""
+    add_column(conn, 'spaces', 'paused_at', 'DOUBLE PRECISION')
+    add_column(conn, 'spaces', 'ended_at', 'DOUBLE PRECISION')
+    add_column(conn, 'spaces', 'status_note', "TEXT NOT NULL DEFAULT ''")
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -1104,6 +1112,7 @@ MIGRATIONS = [
     (27, 'trial_preorders', m027_trial_preorders),
     (28, 'na_price_test', m028_na_membership_price_test),
     (29, 'preorder_review', m029_preorder_review),
+    (30, 'space_lifecycle', m030_space_lifecycle),
 ]
 
 

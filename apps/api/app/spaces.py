@@ -33,7 +33,7 @@ SPACE_DAY = 30 * 86400
 SPACE_PLAN = {'cn': {'currency': 'CNY', 'setup_fee_cents': 169900, 'monthly_fee_cents': 69900}}
 SPACE_FIELDS = ('id', 'inquiry_id', 'name', 'contact_name', 'email', 'phone', 'city', 'market', 'workspace_id', 'status',
                 'currency', 'setup_fee_cents', 'monthly_fee_cents', 'screen_limit', 'commercial_terms', 'notes',
-                'period_start', 'period_end', 'started_at', 'created_at', 'updated_at')
+                'period_start', 'period_end', 'started_at', 'paused_at', 'ended_at', 'status_note', 'created_at', 'updated_at')
 
 
 class InquiryRequest(BaseModel):
@@ -52,6 +52,10 @@ class InquiryRequest(BaseModel):
 class InquiryUpdate(BaseModel):
     status: Optional[Status] = None
     notes: Optional[str] = Field(default=None, max_length=2000)
+
+
+class SpaceStatusRequest(BaseModel):
+    note: str = Field(default='', max_length=300)
 
 
 class ActivateSpaceRequest(BaseModel):
@@ -288,8 +292,67 @@ def next_space_invoice(space_id: str, ctx: Ctx = Depends(platform_admin)):
                                              created_by=ctx.user_id, now=now)
         conn.execute('UPDATE spaces SET period_start=?, period_end=?, updated_at=? WHERE id=?', (start, end, now, space_id))
         platform_record(ctx, 'space.invoice_created', space_id, {'order': order['number'], 'period_start': start,
-                                                                 'period_end': end}, conn=conn)
+                                                                  'period_end': end}, conn=conn)
         return _space_order(order)
+
+
+@admin.post('/spaces/{space_id}/pause')
+def pause_space(space_id: str, req: SpaceStatusRequest, ctx: Ctx = Depends(platform_admin)):
+    """Pause an active space: no new invoices, new screens or premium content until resumed."""
+    now = time.time()
+    with core.db() as conn:
+        conn.begin_immediate()
+        space = _space(conn, space_id)
+        if space['status'] == 'ended':
+            raise HTTPException(409, 'space_already_ended')
+        if space['status'] != 'active':
+            raise HTTPException(409, 'space_not_active')
+        conn.execute("UPDATE spaces SET status='paused', paused_at=?, status_note=?, updated_at=? WHERE id=?",
+                     (now, req.note.strip(), now, space_id))
+        platform_record(ctx, 'space.paused', space_id, {'note': req.note.strip()[:300]}, conn=conn)
+        row = _space(conn, space_id)
+        orders = _space_orders(conn, space_id).get(space_id, [])
+        return space_out(row, orders)
+
+
+@admin.post('/spaces/{space_id}/resume')
+def resume_space(space_id: str, req: SpaceStatusRequest, ctx: Ctx = Depends(platform_admin)):
+    """Resume a paused space. Content access still depends on a paid monthly period covering now."""
+    now = time.time()
+    with core.db() as conn:
+        conn.begin_immediate()
+        space = _space(conn, space_id)
+        if space['status'] == 'ended':
+            raise HTTPException(409, 'space_already_ended')
+        if space['status'] != 'paused':
+            raise HTTPException(409, 'space_not_paused')
+        conn.execute("UPDATE spaces SET status='active', paused_at=NULL, status_note=?, updated_at=? WHERE id=?",
+                     (req.note.strip(), now, space_id))
+        platform_record(ctx, 'space.resumed', space_id, {'note': req.note.strip()[:300]}, conn=conn)
+        row = _space(conn, space_id)
+        orders = _space_orders(conn, space_id).get(space_id, [])
+        return space_out(row, orders)
+
+
+@admin.post('/spaces/{space_id}/end')
+def end_space(space_id: str, req: SpaceStatusRequest, ctx: Ctx = Depends(platform_admin)):
+    """End a space: content access stops, new invoices are blocked and pending space orders are cancelled."""
+    now = time.time()
+    with core.db() as conn:
+        conn.begin_immediate()
+        space = _space(conn, space_id)
+        if space['status'] == 'ended':
+            raise HTTPException(409, 'space_already_ended')
+        conn.execute("UPDATE spaces SET status='ended', ended_at=?, status_note=?, updated_at=? WHERE id=?",
+                     (now, req.note.strip(), now, space_id))
+        cancelled = conn.execute("""UPDATE billing_orders SET status='cancelled', cancelled_at=?
+                                    WHERE product='space' AND owner_type='workspace' AND owner_id=? AND status='pending'""",
+                                 (now, space['workspace_id'])).rowcount
+        platform_record(ctx, 'space.ended', space_id,
+                        {'note': req.note.strip()[:300], 'cancelled_pending_orders': int(cancelled)}, conn=conn)
+        row = _space(conn, space_id)
+        orders = _space_orders(conn, space_id).get(space_id, [])
+        return space_out(row, orders)
 
 
 @admin.get('/space-inquiries.csv')

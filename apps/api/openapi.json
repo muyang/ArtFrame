@@ -3613,6 +3613,18 @@
         "title": "Sleep",
         "type": "object"
       },
+      "SpaceStatusRequest": {
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "title": "SpaceStatusRequest",
+        "type": "object"
+      },
       "StaffRolesRequest": {
         "properties": {
           "roles": {
@@ -8292,6 +8304,57 @@
         ]
       }
     },
+    "/api/v1/admin/spaces/{space_id}/end": {
+      "post": {
+        "description": "End a space: content access stops, new invoices are blocked and pending space orders are cancelled.",
+        "operationId": "end_space_api_v1_admin_spaces__space_id__end_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End Space",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
     "/api/v1/admin/spaces/{space_id}/invoices": {
       "post": {
         "description": "Create the next monthly invoice after the previous one is paid and the space is active.",
@@ -8328,6 +8391,108 @@
           }
         },
         "summary": "Next Space Invoice",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/spaces/{space_id}/pause": {
+      "post": {
+        "description": "Pause an active space: no new invoices, new screens or premium content until resumed.",
+        "operationId": "pause_space_api_v1_admin_spaces__space_id__pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pause Space",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/spaces/{space_id}/resume": {
+      "post": {
+        "description": "Resume a paused space. Content access still depends on a paid monthly period covering now.",
+        "operationId": "resume_space_api_v1_admin_spaces__space_id__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume Space",
         "tags": [
           "Admin portal"
         ]

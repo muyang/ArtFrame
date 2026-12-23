@@ -497,6 +497,8 @@ def create_browser_frame(req: BrowserFrameRequest, ctx: Ctx = Depends(admin)):
         raise HTTPException(422, 'device_name_required')
     device_id, token, now = 'WEB-' + secrets.token_hex(4).upper(), secrets.token_urlsafe(32), time.time()
     with db() as conn:
+        if auth.space_binding_blocked(conn, ctx.workspace_id):
+            raise HTTPException(409, 'space_unavailable')
         if auth.screen_limit_reached(conn, ctx.workspace_id):
             raise HTTPException(409, 'screen_limit_reached')
         conn.execute("INSERT INTO devices(id,name,model,token_hash,is_bound,workspace_id,orientation,group_name,firmware,created_at) VALUES(?,?,?,?,1,?,?,?,?,?)",

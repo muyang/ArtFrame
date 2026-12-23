@@ -137,3 +137,40 @@ def test_paid_space_months_grant_premium_content_access(client):
         assert client.get(f'{V1}/collections').json()['entitled'] is True
     finally:
         client.post('/api/v1/auth/switch-workspace', json={'workspace_id': client.workspace_id})
+
+
+def test_a_space_can_be_paused_resumed_and_ended(client):
+    assert client.post(f'{V1}/space-inquiries', json={**INQUIRY, 'screens': 1}).status_code == 201
+    inquiry = client.get(f'{V1}/admin/space-inquiries').json()['items'][0]
+    result = _activate(client, inquiry)
+    space = result['space']
+    setup = next(order for order in result['orders'] if order['kind'] == 'setup')
+    monthly = next(order for order in result['orders'] if order['kind'] == 'monthly')
+    assert client.post(f"{V1}/admin/spaces/{space['id']}/pause", json={'note': 'Too early'}).status_code == 409
+    assert client.post(f"{V1}/admin/billing/orders/{setup['id']}/mark-paid", json={'payment_reference': 'LIFE-SETUP'}).status_code == 200
+    paused = client.post(f"{V1}/admin/spaces/{space['id']}/pause", json={'note': 'Winter break'})
+    assert paused.status_code == 200 and paused.json()['status'] == 'paused' and paused.json()['paused_at']
+    assert paused.json()['status_note'] == 'Winter break'
+    assert client.post('/api/v1/auth/switch-workspace', json={'workspace_id': space['workspace_id']}).status_code == 200
+    try:
+        blocked = client.post('/api/v1/devices/browser', json={'name': 'Closed screen'})
+        assert blocked.status_code == 409 and blocked.json()['detail'] == 'space_unavailable'
+        assert client.post(f"{V1}/admin/spaces/{space['id']}/invoices").status_code == 409
+        resumed = client.post(f"{V1}/admin/spaces/{space['id']}/resume", json={'note': 'Back'})
+        assert resumed.status_code == 200 and resumed.json()['status'] == 'active' and resumed.json()['paused_at'] is None
+        assert client.post(f"{V1}/admin/billing/orders/{monthly['id']}/mark-paid", json={'payment_reference': 'LIFE-MONTH'}).status_code == 200
+        nxt = client.post(f"{V1}/admin/spaces/{space['id']}/invoices")
+        assert nxt.status_code == 201
+        pending_id = nxt.json()['id']
+        assert client.post('/api/v1/devices/browser', json={'name': 'Open screen'}).status_code == 201
+        ended = client.post(f"{V1}/admin/spaces/{space['id']}/end", json={'note': 'Customer cancelled'})
+        assert ended.status_code == 200 and ended.json()['status'] == 'ended' and ended.json()['ended_at']
+        assert ended.json()['status_note'] == 'Customer cancelled'
+        assert any(order['id'] == pending_id and order['status'] == 'cancelled' for order in ended.json()['orders'])
+        again = client.post('/api/v1/devices/browser', json={'name': 'Too late'})
+        assert again.status_code == 409 and again.json()['detail'] == 'space_unavailable'
+    finally:
+        client.post('/api/v1/auth/switch-workspace', json={'workspace_id': client.workspace_id})
+    assert client.post(f"{V1}/admin/spaces/{space['id']}/pause", json={}).status_code == 409
+    assert client.post(f"{V1}/admin/spaces/{space['id']}/resume", json={}).status_code == 409
+    assert client.post(f"{V1}/admin/spaces/{space['id']}/end", json={}).status_code == 409

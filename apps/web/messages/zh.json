@@ -3150,5 +3150,17 @@
   "amGateReconcile": "退款/对账仍需至少一笔真实交易和支付账户验证；本板不把它伪装为已通过。",
   "screen_limit_reached": "这个空间已达到本空间的屏幕数量上限，请先解除一块屏幕的绑定后再试。",
   "amPilotExportSnapshot": "导出试点快照",
-  "amPilotExportHint": "累计 KPI 与 G4 目标，CSV，用于每周留档。"
+  "amPilotExportHint": "累计 KPI 与 G4 目标，CSV，用于每周留档。",
+  "spacePause": "暂停",
+  "spaceResume": "恢复",
+  "spaceEnd": "结束",
+  "spacePauseConfirm": "暂停后，空间不能推送新内容、生成下一期账单或绑定新屏幕。已有屏幕上的播放不会自动停止。确定暂停？",
+  "spaceResumeConfirm": "恢复空间后，只有在月费已付并覆盖当前时间时才能推送新内容。确定恢复？",
+  "spaceEndConfirm": "结束后，空间将立即停止内容访问，待付款的空间账单会被取消。已付款项请按退款政策人工处理。确定结束？",
+  "spacePausedNotice": "空间已暂停。",
+  "spaceResumedNotice": "空间已恢复。",
+  "spaceEndedNotice": "空间已结束，待付款账单已取消。",
+  "space_unavailable": "这个空间当前已暂停或已结束，不能绑定新屏幕。",
+  "space_already_ended": "这个空间已经结束。",
+  "space_not_paused": "只有已暂停的空间可以恢复。"
 }

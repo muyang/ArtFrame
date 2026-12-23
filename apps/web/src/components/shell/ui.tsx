@@ -18,6 +18,7 @@ const SUCCESS = new Set([
   'wePublished', 'weDiscarded', 'weRestored', 'wePageCreated', 'wePageDeleted', 'weImageUploaded', 'weImageDeleted',
   'agrSigned', 'amConfirmed', 'amAdjusted', 'amPlanSaved', 'amPlanDeleted', 'acSaved', 'acDeleted', 'agSaved', 'agDeleted', 'asSaved', 'aaPublished', 'mbCancelled', 'mbRequested', 'colSaved', 'colSubscribed', 'colUnsubscribed', 'fsSaved',
   'orderCancelled', 'productSaved', 'productDeleted', 'ordersMoved_confirmed', 'ordersMoved_shipped', 'ordersMoved_delivered', 'ordersMoved_cancelled',
+  'spaceActivated', 'spaceInvoiceCreated', 'spaceInquirySaved', 'spacePausedNotice', 'spaceResumedNotice', 'spaceEndedNotice',
 ]);
 
 /** A message key that clears itself after a few seconds. */

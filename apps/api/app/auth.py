@@ -412,6 +412,13 @@ def pending_device(conn, code: str):
                         (hashlib.sha256(code.encode()).hexdigest(), time.time())).fetchone()
 
 
+def space_binding_blocked(conn, workspace_id: str) -> bool:
+    """A paused or ended managed space cannot take new screens."""
+    row = conn.execute('SELECT status FROM spaces WHERE workspace_id=? ORDER BY created_at DESC LIMIT 1',
+                       (workspace_id,)).fetchone()
+    return bool(row and row['status'] in ('paused', 'ended'))
+
+
 def screen_limit_reached(conn, workspace_id: str) -> bool:
     """A managed space has a provisioned screen limit (1-3); bound devices and browser frames both count."""
     row = conn.execute('SELECT screen_limit FROM spaces WHERE workspace_id=? ORDER BY created_at DESC LIMIT 1',
@@ -427,6 +434,8 @@ def claim_device(conn, device, workspace_id: str, name: str, user_id: str, ip: s
     """Activate a frame in a home. Returns True when this started (or refreshed) the home's membership: the first
     activation of a hardware frame includes a membership period (see membership.py)."""
     from . import membership
+    if space_binding_blocked(conn, workspace_id):
+        raise HTTPException(409, 'space_unavailable')
     if screen_limit_reached(conn, workspace_id):
         raise HTTPException(409, 'screen_limit_reached')
     name = name.strip() or (device['model'] or 'Miowl')

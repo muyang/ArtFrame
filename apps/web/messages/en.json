@@ -3150,5 +3150,17 @@
   "amGateReconcile": "Refund and reconciliation checks still need at least one real transaction and the payment account; this board does not pretend they are passed.",
   "screen_limit_reached": "This space has reached its screen limit. Unpair a screen before adding another.",
   "amPilotExportSnapshot": "Export pilot snapshot",
-  "amPilotExportHint": "Cumulative KPIs and G4 targets as CSV, for the weekly record."
+  "amPilotExportHint": "Cumulative KPIs and G4 targets as CSV, for the weekly record.",
+  "spacePause": "Pause",
+  "spaceResume": "Resume",
+  "spaceEnd": "End",
+  "spacePauseConfirm": "Pausing stops new content, new invoices and new screens. Screens already playing will not stop automatically. Pause the space?",
+  "spaceResumeConfirm": "After resuming, content access still requires a paid month covering now. Resume the space?",
+  "spaceEndConfirm": "Ending immediately stops content access and cancels pending space invoices. Paid amounts must be handled under the refund policy. End the space?",
+  "spacePausedNotice": "Space paused.",
+  "spaceResumedNotice": "Space resumed.",
+  "spaceEndedNotice": "Space ended; pending invoices were cancelled.",
+  "space_unavailable": "This space is paused or ended and cannot take new screens.",
+  "space_already_ended": "This space has already ended.",
+  "space_not_paused": "Only a paused space can be resumed."
 }

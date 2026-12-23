@@ -19,7 +19,8 @@ type SpaceOrder = {id: string; number: string; description_zh: string; descripti
 type Space = {id: string; inquiry_id: string; name: string; contact_name: string; email: string; phone: string; city: string;
   market: 'cn' | 'na'; workspace_id: string; workspace_name: string; status: string; currency: string; setup_fee_cents: number;
   monthly_fee_cents: number; screen_limit: number; commercial_terms: string; notes: string; period_start: number | null;
-  period_end: number | null; started_at: number | null; created_at: number; updated_at: number; orders: SpaceOrder[]};
+  period_end: number | null; started_at: number | null; paused_at: number | null; ended_at: number | null; status_note: string;
+  created_at: number; updated_at: number; orders: SpaceOrder[]};
 type SpaceList = {items: Space[]; counts: Record<string, number>; total: number};
 
 export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => void; onChanged: () => void}) {
@@ -45,6 +46,16 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
     setBusySpace(space.id);
     try {await api(`/api/admin/spaces/${space.id}/invoices`, {}); onNotice('spaceInvoiceCreated'); await load();}
     catch (e) {onNotice(errorKey(e));} finally {setBusySpace('');}
+  }
+  async function applySpaceStatus(space: Space, action: 'pause' | 'resume' | 'end') {
+    const confirm = action === 'pause' ? t('spacePauseConfirm') : action === 'resume' ? t('spaceResumeConfirm') : t('spaceEndConfirm');
+    if (confirm && !window.confirm(confirm)) return;
+    setBusySpace(space.id);
+    try {
+      await api(`/api/admin/spaces/${space.id}/${action}`, {note: ''});
+      onNotice(action === 'pause' ? 'spacePausedNotice' : action === 'resume' ? 'spaceResumedNotice' : 'spaceEndedNotice');
+      await load(); onChanged();
+    } catch (e) {onNotice(errorKey(e));} finally {setBusySpace('');}
   }
   return <>
     <section>
@@ -77,7 +88,7 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
     <section className="team-section">
       <div className="section-heading"><div><h2>{t('spacesActiveTitle')}</h2><p>{t('spacesActiveBody')}</p></div></div>
       <p className="help-text">{t('spaceBillingHint')}</p>
-      <div className="list-table" style={{'--cols': 'minmax(190px,1.3fr) minmax(150px,1fr) minmax(98px,.65fr) minmax(190px,1.2fr) minmax(120px,.8fr) minmax(110px,.7fr)'} as React.CSSProperties}>
+      <div className="list-table" style={{'--cols': 'minmax(190px,1.3fr) minmax(150px,1fr) minmax(98px,.65fr) minmax(190px,1.2fr) minmax(120px,.8fr) minmax(190px,1.1fr)'} as React.CSSProperties}>
         <div className="list-row head"><span>{t('spaceInquiryCompany')}</span><span>{t('spaceWorkspace')}</span><span>{t('spaceInquiryStatus')}</span><span>{t('spaceSetup')} / {t('spaceMonthly')}</span><span>{t('spacePeriodEnd')}</span><span/></div>
         {!spaces ? <p className="list-empty">{t('loading')}</p>
           : spaces.items.length === 0 ? <p className="list-empty">{t('spacesActiveEmpty')}</p>
@@ -89,15 +100,20 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
             return <div key={row.id} className="list-row">
               <span>{row.name}<small>{row.contact_name} · {row.email}</small></span>
               <span>{row.workspace_name || row.workspace_id}<small>{row.id}</small></span>
-              <span><span className={`tag tag-${spaceTone(row.status)}`}>{t(`spaceStatus_${row.status}`)}</span><small>{t('spaceInquiryScreensCount', {count: row.screen_limit})}</small></span>
+              <span><span className={`tag tag-${spaceTone(row.status)}`}>{t(`spaceStatus_${row.status}`)}</span><small>{t('spaceInquiryScreensCount', {count: row.screen_limit})}{row.status_note ? ` · ${row.status_note}` : ''}</small></span>
               <span>
                 <span>{t('spaceSetup')} {setup ? <span className={`tag tag-${orderTone(setup.status)}`}>{t(`billingStatus_${setup.status}`)}</span> : <em>{t('spaceNoOrders')}</em>}</span>
                 <span>{t('spaceMonthly')} {monthly ? <span className={`tag tag-${orderTone(monthly.status)}`}>{t(`billingStatus_${monthly.status}`)}</span> : <em>{t('spaceNoOrders')}</em>}</span>
                 {setup && <small>{setup.number}</small>}
               </span>
               <span>{row.period_end ? formatDay(locale, row.period_end) : '—'}</span>
-              <span>{row.status === 'active' && !pendingMonthly && <button type="button" className="button small" disabled={busySpace === row.id} onClick={() => void nextInvoice(row)}>{t('spaceNextInvoice')}</button>}
-                {row.status === 'active' && pendingMonthly && <small>{t('spaceInvoicePending')}</small>}</span>
+              <span className="space-actions">
+                {row.status === 'active' && !pendingMonthly && <button type="button" className="button small" disabled={busySpace === row.id} onClick={() => void nextInvoice(row)}>{t('spaceNextInvoice')}</button>}
+                {row.status === 'active' && pendingMonthly && <small>{t('spaceInvoicePending')}</small>}
+                {row.status === 'active' && <button type="button" className="button small" disabled={busySpace === row.id} onClick={() => void applySpaceStatus(row, 'pause')}>{t('spacePause')}</button>}
+                {row.status === 'paused' && <button type="button" className="button small" disabled={busySpace === row.id} onClick={() => void applySpaceStatus(row, 'resume')}>{t('spaceResume')}</button>}
+                {row.status !== 'ended' && <button type="button" className="button small danger" disabled={busySpace === row.id} onClick={() => void applySpaceStatus(row, 'end')}>{t('spaceEnd')}</button>}
+              </span>
             </div>;
           })}
       </div>
