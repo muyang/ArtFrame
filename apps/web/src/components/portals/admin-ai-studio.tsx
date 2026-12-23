@@ -2,8 +2,8 @@
 /** The AI creator plan: free previews, Studio subscriptions and the quota ledger. */
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
-import {Sparkles} from 'lucide-react';
-import {api, errorKey, formatMoney} from '@/lib/api';
+import {Download, Sparkles} from 'lucide-react';
+import {api, downloadFile, errorKey, formatMoney} from '@/lib/api';
 import Modal from '../modal';
 import {formatDay} from '../shell/gallery';
 import {Kpi} from '../shell/ui';
@@ -11,10 +11,12 @@ import {Kpi} from '../shell/ui';
 type Quota = {plan_code: 'free' | 'studio'; plan_name_zh: string; plan_name_en: string;
   images: {limit: number; used: number; remaining: number}; video_seconds: {limit: number; used: number; remaining: number};
   period_start: number; period_end: number; subscription_id: string | null; price_cents: number; currency: string};
-type Artist = {user_id: string; display_name: string; email: string; name: string; artist_status: string; disabled: boolean; quota: Quota};
+type Costs = {revenue_cents: number; provider_cost_cents: number; gross_margin_cents: number; unpriced_usage: boolean;
+  consumed_images: number; consumed_video_seconds: number};
+type Artist = {user_id: string; display_name: string; email: string; name: string; artist_status: string; disabled: boolean; quota: Quota; costs: Costs};
 type Plan = {code: string; name_zh: string; name_en: string; price_cents: number; currency: string; images: number; video_seconds: number; days: number};
 type Studio = {items: Artist[]; counts: {active: number; paid_creators: number}; plan: Plan | null;
-  services: {image_configured: boolean; video_configured: boolean}};
+  services: {image_configured: boolean; video_configured: boolean; image_cost_cents: number | null; video_cost_cents: number | null}};
 
 export function AiStudioPanel({onNotice, onChanged}: {onNotice: (k: string) => void; onChanged: () => void}) {
   const t = useTranslations();
@@ -26,17 +28,22 @@ export function AiStudioPanel({onNotice, onChanged}: {onNotice: (k: string) => v
   }, [onNotice]);
   useEffect(() => {void load();}, [load]);
   const planName = (item: Artist) => locale === 'zh' ? item.quota.plan_name_zh : item.quota.plan_name_en;
+  const money = (cents: number) => formatMoney(locale, cents);
+  const exportCosts = () => downloadFile('/api/admin/ai-studio/costs.csv', 'miowl-ai-costs.csv').catch(e => onNotice(errorKey(e)));
   return <section>
     {data && <section className="kpi-grid">
       <Kpi label={t('aiStudioActive')} value={data.counts.active}/>
       <Kpi label={t('aiStudioPaidCreators')} value={data.counts.paid_creators}/>
     </section>}
     {data && (!data.services.image_configured || !data.services.video_configured) && <p className="callout callout-warn">{t('aiStudioServicesOff')}</p>}
+    {data && data.services.image_cost_cents === null && data.services.video_cost_cents === null && <p className="callout callout-warn">{t('aiStudioCostRatesMissing')}</p>}
     {data && <p className="help-text">
       {t('aiStudioPlan')}: {data.plan ? `${locale === 'zh' ? data.plan.name_zh : data.plan.name_en} · ${formatMoney(locale, data.plan.price_cents)} / ${data.plan.days} · ${data.plan.images} + ${data.plan.video_seconds}s` : '—'}
     </p>}
-    <div className="list-table" style={{'--cols': 'minmax(190px,1.35fr) minmax(160px,1fr) minmax(220px,1.45fr) minmax(110px,.75fr)'} as React.CSSProperties}>
-      <div className="list-row head"><span>{t('aiStudioArtist')}</span><span>{t('aiStudioPlan')}</span><span>{t('aiStudioQuota')}</span><span>{t('aiStudioAction')}</span></div>
+    <div className="toolbar"><p className="muted toolbar-note">{t('aiStudioCostsNote')}</p>
+      <button className="button primary toolbar-end" onClick={() => void exportCosts()}><Download size={16}/>{t('aiStudioCostsExport')}</button></div>
+    <div className="list-table" style={{'--cols': 'minmax(170px,1.2fr) minmax(130px,.9fr) minmax(195px,1.3fr) minmax(190px,1.25fr) minmax(100px,.7fr)'} as React.CSSProperties}>
+      <div className="list-row head"><span>{t('aiStudioArtist')}</span><span>{t('aiStudioPlan')}</span><span>{t('aiStudioQuota')}</span><span>{t('aiStudioCosts')}</span><span>{t('aiStudioAction')}</span></div>
       {!data ? <p className="list-empty">{t('loading')}</p>
         : data.items.length === 0 ? <p className="list-empty">{t('aiStudioNoArtists')}</p>
         : data.items.map(item => <div key={item.user_id} className="list-row">
@@ -44,6 +51,11 @@ export function AiStudioPanel({onNotice, onChanged}: {onNotice: (k: string) => v
           <span>{planName(item)}<small>{t('aiStudioUntil', {date: formatDay(locale, item.quota.period_end)})}</small></span>
           <span>{t('aiStudioUsage', {images: item.quota.images.used, imageLimit: item.quota.images.limit, seconds: item.quota.video_seconds.used, videoLimit: item.quota.video_seconds.limit})}
             <small>{item.quota.plan_code === 'studio' ? t('aiStudioActive') : (item.quota.images.remaining ? t('labQuotaFree', {images: item.quota.images.remaining}) : t('aiQuotaExhausted'))}</small></span>
+          <span>{item.costs.unpriced_usage
+            ? <><strong>{t('aiStudioCostUnavailable')}</strong><small>{t('aiStudioRevenueShort')} {money(item.costs.revenue_cents)}</small></>
+            : (item.costs.revenue_cents || item.costs.provider_cost_cents)
+              ? <><strong>{money(item.costs.gross_margin_cents)}</strong><small>{t('aiStudioRevenueShort')} {money(item.costs.revenue_cents)} · {t('aiStudioCostShort')} {money(item.costs.provider_cost_cents)}</small></>
+              : '—'}</span>
           <span>{item.quota.plan_code === 'free' && item.artist_status === 'active' && !item.disabled && data.plan && <button type="button" className="button small" onClick={() => setActivating(item)}><Sparkles size={14}/>{t('aiStudioActivate')}</button>}</span>
         </div>)}
     </div>

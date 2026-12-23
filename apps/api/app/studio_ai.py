@@ -31,9 +31,15 @@ class ProviderError(Exception):
 def settings() -> dict:
     """The image service: what an administrator saved in Website admin > AI services, else the environment."""
     saved = (config.stored('ai_services') or {}).get('image') or {}
+    cost = saved.get('cost_cents')
+    try:
+        cost_cents = int(cost) if cost is not None else None
+    except (TypeError, ValueError):
+        cost_cents = None
     return {'base_url': (saved.get('base_url') or os.getenv('ARTFRAME_IMAGE_API_URL') or API_ORIGIN).rstrip('/'),
             'api_key': (saved.get('api_key') or os.getenv('ARTFRAME_OPENAI_API_KEY') or os.getenv('OPENAI_API_KEY') or '').strip(),
-            'model': saved.get('model') or os.getenv('ARTFRAME_IMAGE_MODEL') or DEFAULT_MODEL}
+            'model': saved.get('model') or os.getenv('ARTFRAME_IMAGE_MODEL') or DEFAULT_MODEL,
+            'cost_cents': cost_cents}
 
 
 def api_key():

@@ -7,12 +7,15 @@ or is cancelled before it runs. A failed job therefore does not spend quota.
 """
 from __future__ import annotations
 
+import csv
+import io
 import secrets
 import time
 from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from . import billing, studio_ai, video_ai
@@ -103,10 +106,12 @@ def reserve_quota(conn, user_id: str, job_id: str, kind: str, units: int, now: O
         if quota['images']['remaining'] < 1:
             raise HTTPException(402, 'aiQuotaExhausted')
         image_units, video_seconds = 1, 0
-    conn.execute('''INSERT INTO ai_usage(id,user_id,job_id,plan_code,subscription_id,kind,image_units,video_seconds,status,created_at,updated_at)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
+    rate = (video_ai.settings() if kind == 'video' else studio_ai.settings()).get('cost_cents')
+    cost_cents = int(rate) * units if rate is not None else None
+    conn.execute('''INSERT INTO ai_usage(id,user_id,job_id,plan_code,subscription_id,kind,image_units,video_seconds,status,cost_cents,created_at,updated_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''',
                  ('aiu_' + secrets.token_hex(12), user_id, job_id, quota['plan_code'], quota['subscription_id'], kind,
-                  image_units, video_seconds, 'reserved', now, now))
+                  image_units, video_seconds, 'reserved', cost_cents, now, now))
     return quota
 
 
@@ -138,6 +143,36 @@ def studio_plan(conn):
     return conn.execute("SELECT * FROM ai_plans WHERE code=? AND active=1", (STUDIO,)).fetchone()
 
 
+def _cost_lookup(conn) -> tuple[dict, dict]:
+    """Cumulative AI Studio receipts and consumed provider-cost estimates, per creator.
+
+    Receipts are paid product=ai orders (no AI refunds exist yet); costs come from usage rows reserved with a
+    configured unit rate. A NULL cost on a consumed row means the estimate is incomplete.
+    """
+    revenue = {row['owner_id']: int(row['cents']) for row in conn.execute(
+        """SELECT owner_id, COALESCE(SUM(amount_cents),0) AS cents FROM billing_orders
+           WHERE product='ai' AND owner_type='user' AND status='paid' GROUP BY owner_id""")}
+    costs = {}
+    for row in conn.execute("""SELECT user_id, COALESCE(SUM(cost_cents),0) AS cents,
+                                      SUM(CASE WHEN cost_cents IS NULL THEN 1 ELSE 0 END) AS unpriced,
+                                      COALESCE(SUM(CASE WHEN kind='image' THEN image_units ELSE 0 END),0) AS images,
+                                      COALESCE(SUM(CASE WHEN kind='video' THEN video_seconds ELSE 0 END),0) AS seconds
+                               FROM ai_usage WHERE status='consumed' GROUP BY user_id"""):
+        costs[row['user_id']] = {'provider_cost_cents': int(row['cents']), 'unpriced_usage': bool(row['unpriced']),
+                                 'consumed_images': int(row['images']), 'consumed_video_seconds': int(row['seconds'])}
+    return revenue, costs
+
+
+def _costs_for(user_id: str, revenue: dict, costs: dict) -> dict:
+    received = int(revenue.get(user_id, 0))
+    cost = costs.get(user_id) or {}
+    spent = int(cost.get('provider_cost_cents', 0))
+    return {'revenue_cents': received, 'provider_cost_cents': spent, 'gross_margin_cents': received - spent,
+            'unpriced_usage': bool(cost.get('unpriced_usage', False)),
+            'consumed_images': int(cost.get('consumed_images', 0)),
+            'consumed_video_seconds': int(cost.get('consumed_video_seconds', 0))}
+
+
 class ActivateStudioRequest(BaseModel):
     payment_reference: str = Field(min_length=1, max_length=120)
 
@@ -155,14 +190,40 @@ def list_ai_studio(ctx: Ctx = Depends(platform_admin)):
             items.append({'user_id': artist['user_id'], 'display_name': artist['display_name'], 'email': artist['email'],
                           'name': artist['name'], 'artist_status': artist['artist_status'], 'disabled': bool(artist['disabled']),
                           'quota': quota_snapshot(conn, artist['user_id'], now)})
+        revenue, costs = _cost_lookup(conn)
+        for item in items:
+            item['costs'] = _costs_for(item['user_id'], revenue, costs)
         plan = studio_plan(conn)
         counts = {'active': active_creator_count(conn, now), 'paid_creators': paid_creator_count(conn, now)}
         video = video_ai.settings()
+        image = studio_ai.settings()
     return {'items': items, 'counts': counts,
             'plan': ({'code': plan['code'], 'name_zh': plan['name_zh'], 'name_en': plan['name_en'], 'price_cents': plan['price_cents'],
                       'currency': plan['currency'], 'images': plan['images'], 'video_seconds': plan['video_seconds'], 'days': plan['days']}
                      if plan else None),
-            'services': {'image_configured': bool(studio_ai.api_key()), 'video_configured': bool(video['api_key'])}}
+            'services': {'image_configured': bool(studio_ai.api_key()), 'video_configured': bool(video['api_key']),
+                         'image_cost_cents': image.get('cost_cents'), 'video_cost_cents': video.get('cost_cents')}}
+
+
+@admin.get('/ai-studio/costs.csv')
+def export_ai_costs(ctx: Ctx = Depends(platform_admin)):
+    """Per-creator cumulative AI Studio receipts, provider-cost estimate and gross margin."""
+    data = list_ai_studio(ctx)
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(['user_id', 'artist', 'email', 'artist_status', 'plan', 'images_used', 'images_limit', 'video_seconds_used',
+                     'video_seconds_limit', 'consumed_images', 'consumed_video_seconds', 'revenue_cents', 'provider_cost_cents',
+                     'gross_margin_cents', 'unpriced_usage'])
+    for item in data['items']:
+        quota, costs = item['quota'], item['costs']
+        writer.writerow([item['user_id'], item['display_name'], item['email'], item['artist_status'], quota['plan_code'],
+                         quota['images']['used'], quota['images']['limit'], quota['video_seconds']['used'],
+                         quota['video_seconds']['limit'], costs['consumed_images'], costs['consumed_video_seconds'],
+                         costs['revenue_cents'], costs['provider_cost_cents'], costs['gross_margin_cents'],
+                         int(costs['unpriced_usage'])])
+    platform_record(ctx, 'ai_studio.costs_exported', 'all', {'rows': len(data['items'])})
+    return Response('\ufeff' + out.getvalue(), media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': 'attachment; filename="miowl-ai-costs.csv"'})
 
 
 @admin.post('/ai-studio/{user_id}/activate', status_code=201)

@@ -83,6 +83,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ai-studio/costs.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Ai Costs
+         * @description Per-creator cumulative AI Studio receipts, provider-cost estimate and gross margin.
+         */
+        get: operations["export_ai_costs_api_v1_admin_ai_studio_costs_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/ai-studio/{user_id}/activate": {
         parameters: {
             query?: never;
@@ -4967,6 +4987,8 @@ export interface components {
             api_key?: string | null;
             /** Base Url */
             base_url?: string | null;
+            /** Cost Cents */
+            cost_cents?: number | null;
             /** Model */
             model?: string | null;
         };
@@ -6113,6 +6135,8 @@ export interface components {
             api_key?: string | null;
             /** Base Url */
             base_url?: string | null;
+            /** Cost Cents */
+            cost_cents?: number | null;
             /** Durations */
             durations?: number[] | null;
             /** Model */
@@ -6389,6 +6413,26 @@ export interface operations {
         };
     };
     list_ai_studio_api_v1_admin_ai_studio_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    export_ai_costs_api_v1_admin_ai_studio_costs_csv_get: {
         parameters: {
             query?: never;
             header?: never;

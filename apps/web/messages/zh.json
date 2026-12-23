@@ -3162,5 +3162,17 @@
   "spaceEndedNotice": "空间已结束，待付款账单已取消。",
   "space_unavailable": "这个空间当前已暂停或已结束，不能绑定新屏幕。",
   "space_already_ended": "这个空间已经结束。",
-  "space_not_paused": "只有已暂停的空间可以恢复。"
+  "space_not_paused": "只有已暂停的空间可以恢复。",
+  "aisCostImage": "单张图片估算成本（人民币分）",
+  "aisCostVideo": "每秒视频估算成本（人民币分）",
+  "aisCostHint_image": "用于 AI Studio 成本和毛利估算；留空表示未配置。不是供应商账单金额。",
+  "aisCostHint_video": "用于 AI Studio 成本和毛利估算；留空表示未配置。不是供应商账单金额。",
+  "aisCostPlaceholder": "未配置",
+  "aiStudioCostsNote": "收入、成本和毛利为累计值；成本按 AI 服务页设置的单位估算成本计算，不是供应商实际账单。任一已消耗用量缺少成本配置时，毛利显示为“成本未配置”。",
+  "aiStudioCostsExport": "导出成本",
+  "aiStudioCosts": "收入 / 成本 / 毛利",
+  "aiStudioRevenueShort": "收入",
+  "aiStudioCostShort": "成本",
+  "aiStudioCostUnavailable": "成本未配置",
+  "aiStudioCostRatesMissing": "成本单价尚未配置；AI 成本和毛利会显示为未配置。请到“AI 服务”设置图片/视频的估算成本。"
 }

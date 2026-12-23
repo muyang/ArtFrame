@@ -1082,6 +1082,12 @@ def m030_space_lifecycle(conn) -> None:
     add_column(conn, 'spaces', 'status_note', "TEXT NOT NULL DEFAULT ''")
 
 
+
+def m031_ai_usage_cost(conn) -> None:
+    """Unit-cost estimate captured when an AI usage row was reserved; NULL means no cost rate was configured."""
+    add_column(conn, 'ai_usage', 'cost_cents', 'INTEGER')
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -1113,6 +1119,7 @@ MIGRATIONS = [
     (28, 'na_price_test', m028_na_membership_price_test),
     (29, 'preorder_review', m029_preorder_review),
     (30, 'space_lifecycle', m030_space_lifecycle),
+    (31, 'ai_usage_cost', m031_ai_usage_cost),
 ]
 
 

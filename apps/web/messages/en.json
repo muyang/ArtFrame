@@ -3162,5 +3162,17 @@
   "spaceEndedNotice": "Space ended; pending invoices were cancelled.",
   "space_unavailable": "This space is paused or ended and cannot take new screens.",
   "space_already_ended": "This space has already ended.",
-  "space_not_paused": "Only a paused space can be resumed."
+  "space_not_paused": "Only a paused space can be resumed.",
+  "aisCostImage": "Estimated cost per image (CNY cents)",
+  "aisCostVideo": "Estimated cost per video second (CNY cents)",
+  "aisCostHint_image": "Used for AI Studio cost and gross-margin estimates; leave blank if not configured. This is not a provider invoice.",
+  "aisCostHint_video": "Used for AI Studio cost and gross-margin estimates; leave blank if not configured. This is not a provider invoice.",
+  "aisCostPlaceholder": "Not configured",
+  "aiStudioCostsNote": "Revenue, cost and gross margin are cumulative. Cost uses the unit estimate set on the AI services page, not a provider invoice. If any consumed usage has no cost rate, margin shows as not configured.",
+  "aiStudioCostsExport": "Export costs",
+  "aiStudioCosts": "Revenue / cost / margin",
+  "aiStudioRevenueShort": "Revenue",
+  "aiStudioCostShort": "Cost",
+  "aiStudioCostUnavailable": "Cost not configured",
+  "aiStudioCostRatesMissing": "Cost rates are not configured; AI costs and margins will show as not configured. Set the image/video estimate on the AI services page."
 }

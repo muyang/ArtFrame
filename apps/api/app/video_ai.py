@@ -30,10 +30,15 @@ MOTION = ('Bring this still artwork to life with slow, subtle, natural motion. K
 def settings() -> dict:
     saved = (config.stored('ai_services') or {}).get('video') or {}
     ratios = {**DEFAULTS['ratios'], **(saved.get('ratios') or {})}
+    cost = saved.get('cost_cents')
+    try:
+        cost_cents = int(cost) if cost is not None else None
+    except (TypeError, ValueError):
+        cost_cents = None
     return {'base_url': (saved.get('base_url') or os.getenv('ARTFRAME_VIDEO_API_URL') or DEFAULTS['base_url']).rstrip('/'),
             'api_key': (saved.get('api_key') or os.getenv('ARTFRAME_VIDEO_API_KEY') or '').strip(),
             'model': saved.get('model') or os.getenv('ARTFRAME_VIDEO_MODEL') or DEFAULTS['model'],
-            'ratios': ratios, 'durations': saved.get('durations') or DEFAULTS['durations']}
+            'ratios': ratios, 'durations': saved.get('durations') or DEFAULTS['durations'], 'cost_cents': cost_cents}
 
 
 def layout_of(width: int, height: int) -> str:

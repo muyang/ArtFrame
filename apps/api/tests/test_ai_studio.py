@@ -114,3 +114,44 @@ def test_studio_video_seconds_are_part_of_the_subscription_quota(client, monkeyp
         conn.execute("UPDATE ai_subscriptions SET status='expired' WHERE user_id=?", (_user_id(painter),))
     assert painter.post(f'{V1}/artist/lab/jobs', json={'request_key': str(uuid4()), 'mode': 'animate', 'work_id': work['id'],
                                                        'seconds': 5, 'consent': True}).json()['detail'] == 'aiPlanRequired'
+
+
+def test_ai_provider_cost_and_gross_margin_are_recorded_and_exported(client, monkeypatch):
+    monkeypatch.setenv('ARTFRAME_OPENAI_API_KEY', 'local-test-key')
+    monkeypatch.setenv('ARTFRAME_VIDEO_API_KEY', 'local-test-video')
+    monkeypatch.setattr(studio, 'claim_job', lambda: None)
+    configured = client.put(f'{V1}/admin/ai-services', json={'image': {'cost_cents': 25}, 'video': {'cost_cents': 40}})
+    assert configured.status_code == 200, configured.text
+    assert configured.json()['image']['cost_cents'] == 25 and configured.json()['video']['cost_cents'] == 40
+    painter = artist_client()
+    _activate(client, painter)
+    first = _image(painter)
+    assert first.status_code == 202
+    _finish(first.json()['id'])
+    work = upload_work(painter)
+    video = painter.post(f'{V1}/artist/lab/jobs', json={'request_key': str(uuid4()), 'mode': 'animate', 'work_id': work['id'],
+                                                           'seconds': 5, 'consent': True})
+    assert video.status_code == 202, video.text
+    _finish(video.json()['id'])
+    item = next(row for row in client.get(f'{V1}/admin/ai-studio').json()['items'] if row['user_id'] == _user_id(painter))
+    assert item['costs']['consumed_images'] == 1 and item['costs']['consumed_video_seconds'] == 5
+    assert item['costs']['provider_cost_cents'] == 225 and item['costs']['revenue_cents'] == 9900
+    assert item['costs']['gross_margin_cents'] == 9675 and item['costs']['unpriced_usage'] is False
+    csv = client.get(f'{V1}/admin/ai-studio/costs.csv')
+    assert csv.status_code == 200 and 'miowl-ai-costs.csv' in csv.headers['content-disposition']
+    assert 'provider_cost_cents' in csv.text and '9675' in csv.text and 'painter@example.com' in csv.text
+    cleared = client.put(f'{V1}/admin/ai-services', json={'image': {'cost_cents': None}})
+    assert cleared.status_code == 200 and cleared.json()['image']['cost_cents'] is None
+
+
+def test_unpriced_ai_usage_keeps_margin_unavailable(client, monkeypatch):
+    monkeypatch.setenv('ARTFRAME_OPENAI_API_KEY', 'local-test-key')
+    monkeypatch.setattr(studio, 'claim_job', lambda: None)
+    painter = artist_client()
+    made = _image(painter)
+    assert made.status_code == 202
+    _finish(made.json()['id'])
+    item = next(row for row in client.get(f'{V1}/admin/ai-studio').json()['items'] if row['user_id'] == _user_id(painter))
+    assert item['costs']['provider_cost_cents'] == 0 and item['costs']['unpriced_usage'] is True
+    with main.db() as conn:
+        assert conn.execute('SELECT cost_cents FROM ai_usage WHERE job_id=?', (made.json()['id'],)).fetchone()['cost_cents'] is None

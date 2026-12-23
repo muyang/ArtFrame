@@ -1541,6 +1541,19 @@
             ],
             "title": "Base Url"
           },
+          "cost_cents": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Cents"
+          },
           "model": {
             "anyOf": [
               {
@@ -3923,6 +3936,19 @@
             ],
             "title": "Base Url"
           },
+          "cost_cents": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Cents"
+          },
           "durations": {
             "anyOf": [
               {
@@ -4594,6 +4620,26 @@
           }
         },
         "summary": "List Ai Studio",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/ai-studio/costs.csv": {
+      "get": {
+        "description": "Per-creator cumulative AI Studio receipts, provider-cost estimate and gross margin.",
+        "operationId": "export_ai_costs_api_v1_admin_ai_studio_costs_csv_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Export Ai Costs",
         "tags": [
           "Admin portal"
         ]

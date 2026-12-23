@@ -27,6 +27,8 @@ class ImageService(BaseModel):
     model: Optional[str] = Field(default=None, max_length=80)
     # None keeps the saved key; '' removes it (back to the environment).
     api_key: Optional[str] = Field(default=None, max_length=400)
+    # Internal cost estimate in CNY cents: per image, or per second for video. None means not configured.
+    cost_cents: Optional[int] = Field(default=None, ge=0, le=1_000_000)
 
 
 class VideoService(ImageService):
@@ -51,6 +53,7 @@ def out() -> dict:
         mine = saved.get(kind) or {}
         return {'base_url': effective['base_url'], 'model': effective['model'], 'configured': bool(effective['api_key']),
                 'key_hint': hint(effective['api_key']), 'key_source': 'admin' if mine.get('api_key') else 'environment' if effective['api_key'] else None,
+                'cost_cents': effective.get('cost_cents'),
                 'defaults': defaults}
     return {'image': service('image', image, {'base_url': studio_ai.API_ORIGIN, 'model': studio_ai.DEFAULT_MODEL}),
             'video': {**service('video', video, {'base_url': video_ai.DEFAULTS['base_url'], 'model': video_ai.DEFAULTS['model']}),
@@ -73,6 +76,9 @@ def put_services(req: ServicesRequest, ctx: Ctx = Depends(platform_admin)):
         mine = dict(saved.get(kind) or {})
         for name, value in patch.model_dump(exclude_unset=True).items():
             if value is None:
+                if name == 'cost_cents':
+                    if mine.pop(name, None) is not None:
+                        changed.append(f'{kind}.{name}')
                 continue
             if name in ('base_url', 'model', 'api_key'):
                 value = value.strip()
