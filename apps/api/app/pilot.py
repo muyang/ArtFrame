@@ -214,6 +214,10 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
                                JOIN artist_profiles p ON p.user_id=s.user_id AND p.status='active'
                                JOIN users u ON u.id=s.user_id AND u.disabled=0
                                WHERE s.status='active' AND s.period_start<=? AND s.period_end>?''', now, now)
+        north_america = conn.execute('''SELECT COUNT(*) AS total,
+                                                COALESCE(SUM(CASE WHEN plan='month' THEN 1 ELSE 0 END),0) AS month,
+                                                COALESCE(SUM(CASE WHEN plan='year' THEN 1 ELSE 0 END),0) AS year
+                                         FROM membership_price_tests''').fetchone()
         ai_paid = count('''SELECT COUNT(DISTINCT s.user_id) FROM ai_subscriptions s
                             JOIN ai_usage u ON u.subscription_id=s.id AND u.status='consumed'
                             JOIN artist_profiles p ON p.user_id=s.user_id AND p.status='active'
@@ -228,6 +232,7 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
         'content': {'artists': artists, 'published': published, 'pending_review': pending_works},
         'hardware': {'trial_registrations': hardware, 'preorder_leads': preorder_leads, 'preorder_units': preorder_units},
         'spaces': {'active': spaces_active, 'onboarding': spaces_onboarding, 'new_inquiries': spaces_new},
+        'north_america': {'total': int(north_america['total']), 'month': int(north_america['month']), 'year': int(north_america['year'])},
         'ai_creators': {'active': ai_active, 'paid': ai_paid},
     }
 

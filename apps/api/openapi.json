@@ -1667,6 +1667,66 @@
         "title": "InquiryUpdate",
         "type": "object"
       },
+      "InterestRequest": {
+        "properties": {
+          "city": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "City",
+            "type": "string"
+          },
+          "consent": {
+            "default": false,
+            "title": "Consent",
+            "type": "boolean"
+          },
+          "country": {
+            "default": "US",
+            "enum": [
+              "US",
+              "CA",
+              "MX",
+              "other"
+            ],
+            "title": "Country",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "plan": {
+            "enum": [
+              "month",
+              "year"
+            ],
+            "title": "Plan",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "city",
+          "plan"
+        ],
+        "title": "InterestRequest",
+        "type": "object"
+      },
       "InviteRequest": {
         "properties": {
           "email": {
@@ -6979,6 +7039,86 @@
           }
         },
         "summary": "Adjust",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/north-america/interests": {
+      "get": {
+        "operationId": "list_na_interests_api_v1_admin_north_america_interests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "month",
+                    "year"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plan"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Na Interests",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/north-america/interests.csv": {
+      "get": {
+        "operationId": "export_na_interests_api_v1_admin_north_america_interests_csv_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Export Na Interests",
         "tags": [
           "Admin portal"
         ]
@@ -12573,6 +12713,46 @@
         "summary": "Cancel Renewal",
         "tags": [
           "Membership"
+        ]
+      }
+    },
+    "/api/v1/north-america/interest": {
+      "post": {
+        "description": "Public: join the North America membership price study. No account, charge, subscription or order.",
+        "operationId": "north_america_interest_api_v1_north_america_interest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "North America Interest",
+        "tags": [
+          "North America"
         ]
       }
     },

@@ -5,7 +5,7 @@
  */
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
-import {Award, BadgeCheck, Building2, Coins, Hourglass, CircleCheck, FileSignature, GalleryHorizontalEnd, PanelsTopLeft, Radar, Share2, CircleX, ClipboardCheck, ClipboardList, LayoutDashboard, Library, LifeBuoy, Megaphone, Package, Palette, ReceiptText, ScrollText, Settings, ShieldAlert, Store, Upload, UserPlus, Users, Wallet, Sparkles} from 'lucide-react';
+import {Award, BadgeCheck, Building2, Coins, Globe2, Hourglass, CircleCheck, FileSignature, GalleryHorizontalEnd, PanelsTopLeft, Radar, Share2, CircleX, ClipboardCheck, ClipboardList, LayoutDashboard, Library, LifeBuoy, Megaphone, Package, Palette, ReceiptText, ScrollText, Settings, ShieldAlert, Store, Upload, UserPlus, Users, Wallet, Sparkles} from 'lucide-react';
 import {api, errorKey, formatTime, setDisplayMoney} from '@/lib/api';
 import {CategoryName} from '@/lib/categories';
 import PortalShell, {readTab, writeTab} from './portal-shell';
@@ -22,6 +22,7 @@ import {BillingPanel} from './admin-billing';
 import {SpacesPanel} from './admin-spaces';
 import {AiStudioPanel} from './admin-ai-studio';
 import {ArtistPoolPanel} from './admin-artist-pool';
+import {NorthAmericaPanel} from './admin-north-america';
 import WebsiteEditor from './website/editor';
 import {MembersPanel} from './admin-members';
 import {CollectionsPanel} from './admin-collections';
@@ -30,12 +31,12 @@ import {AgreementPanel} from './admin-agreement';
 import {EditionsPanel} from './admin-editions';
 import {AiServicesPanel} from './admin-ai';
 
-const TABS = ['overview', 'orders', 'billing', 'spaces', 'products', 'trials', 'website', 'campaigns', 'seo', 'members', 'users', 'workspaces', 'announcements', 'feedback',
+const TABS = ['overview', 'orders', 'billing', 'spaces', 'products', 'trials', 'north_america', 'website', 'campaigns', 'seo', 'members', 'users', 'workspaces', 'announcements', 'feedback',
   'reviews', 'catalog', 'collections', 'editions', 'artists', 'ai_studio', 'agreement', 'royalties', 'artist_pool', 'settings', 'ai', 'audit'] as const;
 type TabKey = typeof TABS[number];
 const ICONS = {overview: LayoutDashboard, reviews: ClipboardCheck, catalog: Library, artists: Palette, royalties: Wallet, orders: Package, billing: ReceiptText, spaces: Building2, products: Store, trials: ClipboardList, website: PanelsTopLeft, users: Users, workspaces: Building2, ai_studio: Sparkles,
-  announcements: Megaphone, feedback: LifeBuoy, settings: Settings, audit: ScrollText, members: BadgeCheck, collections: GalleryHorizontalEnd, campaigns: Share2, seo: Radar, agreement: FileSignature, editions: Award, artist_pool: Coins, ai: Sparkles};
-const GROUPS: Partial<Record<TabKey, string>> = {orders: 'adminGroup_store', billing: 'adminGroup_store', spaces: 'adminGroup_store', products: 'adminGroup_store', trials: 'adminGroup_store', website: 'adminGroup_store',
+  announcements: Megaphone, feedback: LifeBuoy, settings: Settings, audit: ScrollText, members: BadgeCheck, collections: GalleryHorizontalEnd, campaigns: Share2, seo: Radar, agreement: FileSignature, editions: Award, artist_pool: Coins, north_america: Globe2, ai: Sparkles};
+const GROUPS: Partial<Record<TabKey, string>> = {orders: 'adminGroup_store', billing: 'adminGroup_store', spaces: 'adminGroup_store', products: 'adminGroup_store', trials: 'adminGroup_store', north_america: 'adminGroup_store', website: 'adminGroup_store',
   campaigns: 'adminGroup_growth', seo: 'adminGroup_growth',
   members: 'adminGroup_accounts', users: 'adminGroup_accounts', workspaces: 'adminGroup_accounts', announcements: 'adminGroup_accounts', feedback: 'adminGroup_accounts',
   reviews: 'adminGroup_content', catalog: 'adminGroup_content', collections: 'adminGroup_content', editions: 'adminGroup_content', artists: 'adminGroup_content', ai_studio: 'adminGroup_content', agreement: 'adminGroup_content', royalties: 'adminGroup_content', artist_pool: 'adminGroup_content',
@@ -44,7 +45,7 @@ type Trend = {day: string; signups: number; plays: number; submissions: number; 
 type Overview = {users: number; disabled_users: number; new_users_7d: number; workspaces: number; artists: number; suspended_artists: number;
   frames: number; frames_online: number; pending_reviews: number; catalog_works: number; open_feedback: number; live_announcements: number;
   failed_logins_24h: number; plays_7d: number; unpaid_royalties: number; new_orders: number; open_orders: number; trends: Trend[];
-  members: number; members_expiring: number; pending_renewals: number; space_inquiries_new: number; ai_studio_active: number; collections: number; subscriptions: number; unsigned_artists: number; live_campaigns: number; pending_editions: number; editions_sold: number; works_leaving: number};
+  members: number; members_expiring: number; pending_renewals: number; space_inquiries_new: number; ai_studio_active: number; collections: number; subscriptions: number; unsigned_artists: number; live_campaigns: number; pending_editions: number; editions_sold: number; works_leaving: number; north_america_interests: number};
 type Review = {id: string; title_zh: string; title_en: string; category: string; image_url: string; color: string; creator: string; description: string;
   media_type: 'image' | 'video'; width: number; height: number; duration_seconds: number; created_at: number; submitted_at: number | null; reviewed_at: number | null;
   catalog_status: string; review_note: string; ai_use: string; ai_note: string; artist_name: string; artist_email: string; reviewed_by_email: string | null};
@@ -64,7 +65,8 @@ export default function AdminPortal() {
   useEffect(() => {void loadOverview();}, [loadOverview, tab]);
   const openCatalog = (filter: CatalogFilter) => {setCatalogFilter(filter); setTab('catalog');};
   const counts: Partial<Record<TabKey, number | undefined>> = {reviews: overview?.pending_reviews, feedback: overview?.open_feedback, royalties: overview?.unpaid_royalties,
-    orders: overview?.new_orders, members: overview?.pending_renewals, spaces: overview?.space_inquiries_new, ai_studio: overview?.ai_studio_active, editions: overview?.pending_editions};
+    orders: overview?.new_orders, members: overview?.pending_renewals, spaces: overview?.space_inquiries_new, ai_studio: overview?.ai_studio_active, editions: overview?.pending_editions,
+    north_america: overview?.north_america_interests};
   const actions = tab === 'overview' ? <>
     <button className="button" onClick={() => openCatalog({})}><Upload size={16}/>{t('adminQuickUpload')}</button>
     <button className="button primary" onClick={() => {setCreateUser(true); setTab('users');}}><UserPlus size={16}/>{t('adminCreateUser')}</button>
@@ -84,6 +86,7 @@ export default function AdminPortal() {
     {tab === 'artist_pool' && <ArtistPoolPanel onNotice={setNotice}/>}
     {tab === 'products' && <ProductsPanel onNotice={setNotice}/>}
     {tab === 'trials' && <TrialsPanel onNotice={setNotice}/>}
+    {tab === 'north_america' && <NorthAmericaPanel onNotice={setNotice}/>}
     {tab === 'website' && <WebsiteEditor onNotice={setNotice}/>}
     {tab === 'users' && <UsersPanel onNotice={setNotice} createOpen={createUser} onCreateOpen={setCreateUser}/>}
     {tab === 'workspaces' && <WorkspacesPanel onNotice={setNotice}/>}

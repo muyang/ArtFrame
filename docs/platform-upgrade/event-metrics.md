@@ -2,7 +2,7 @@
 
 日期：2026-12-23  
 适用：90 天付费试点（首期上海、杭州）  
-当前数据源：`pilot_invites`、`workspaces`、`memberships`、`devices`、`playback_events`、`billing_orders`、`artworks`、`store_trials`、`spaces`、`space_inquiries`、`ai_subscriptions`、`ai_usage`。
+当前数据源：`pilot_invites`、`workspaces`、`memberships`、`devices`、`playback_events`、`billing_orders`、`artworks`、`store_trials`、`spaces`、`space_inquiries`、`ai_subscriptions`、`ai_usage`、`membership_price_tests`。
 
 ## 当前已上线的指标
 
@@ -17,10 +17,11 @@
 | 艺术家 / 已发布作品 | 有已批准作品的去重艺术家账号数 / 已批准艺术家作品数 | `artworks`（source=artist, catalog_status=approved） | 待审、拒绝、平台示例、用户私有上传 |
 | 硬件试用登记 | 去重邮箱的硬件试用登记数 | `store_trials` | 其中不全是预订单 |
 | 硬件预订单意向台数 | 勾选预订单意向记录的 `SUM(quantity)` | `store_trials` | 未勾选意向；不是订单/收入 |
+| 北美价格测试登记 | 北美会员价格页的等待名单去重邮箱数 | `membership_price_tests` | 页面访问；不是付款或订阅 |
 | 已启用空间 | `spaces.status='active'` 的空间数 | `spaces` | onboarding、询价、已暂停/已结束 |
 | 付费创作者 | 有效 Studio 订阅且本订阅期至少一次成功生成的创作者账号数 | `ai_subscriptions` + `ai_usage`（`status='consumed'`） | 只有免费预览、只有订阅但无成功生成、内部账号 |
 
-当前 `GET /api/v1/admin/pilot/summary` 只返回上表数据。空间、创作者 AI 付费、线上付款、退款、收入池和硬件预订单会在对应模块上线后补充；管理后台的“会员 › 试点”页面会同时显示邀请链接、批次、家庭与内容情况。
+当前 `GET /api/v1/admin/pilot/summary` 返回上表数据，并已包含空间、创作者 AI 付费、试点付款、硬件预订单和北美价格测试；管理后台的“会员 › 试点”页面会同时显示邀请链接、批次、家庭与内容情况。
 
 ## 当前未计入试点驾驶舱的事实
 
@@ -36,7 +37,7 @@
 | 创作者 AI | 套餐付费、额度预扣/成功/失败返还、模型成本 | 免费预览算付费；失败任务扣额度 |
 | 艺术家收入池 | 净会员收入、40% 池、有效展示权重、旧规则并行、退款冲正 | 把多屏同一作品重复计权；把旧规则和新规则混算 |
 | 硬件预订单 | 机型、数量、城市、可接受价格、安装方式、联系记录 | 把 0 定金预订单算作收入或订单 |
-| 北美价格测试 | 价格版本、来源、访问、预约/意向、放弃原因 | 把价格点击算成付费；未确定退款条款就收定金 |
+| 北美价格测试 | 价格版本、来源、访问、预约/意向、放弃原因 | 把价格点击算成付费；未确定退款条款就收定金（当前已记录价格版本、意向和来源，尚未记录放弃原因） |
 
 ## 统计约定
 

@@ -142,7 +142,7 @@ export function resolveHref(href: string | undefined, locale: string, toConsole:
 export const isExternal = (href: string) => /^https?:\/\//.test(href);
 
 /** Pages an editor can link to, for the link picker. */
-export const PAGE_LINKS = ['/', '/frames', '/art', '/artists', '/help', '/help#faq', '/help#setup', '/setup', '/frame', '/owner', '/signin', 'console:/console?mode=artist', 'console:/console'];
+export const PAGE_LINKS = ['/', '/frames', '/art', '/artists', '/help', '/help#faq', '/help#setup', '/setup', '/frame', '/owner', '/signin', '/north-america', 'console:/console?mode=artist', 'console:/console'];
 
 // ---------------------------------------------------------------- theme
 

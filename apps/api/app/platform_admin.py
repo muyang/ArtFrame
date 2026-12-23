@@ -94,6 +94,7 @@ def overview(ctx: Ctx = Depends(platform_admin)):
             'members_expiring': count('SELECT COUNT(*) FROM workspaces WHERE member_until>? AND member_until<=?', now, now + 30 * 86400),
             'pending_renewals': count("SELECT COUNT(*) FROM member_renewals WHERE status='pending'"),
             'space_inquiries_new': count("SELECT COUNT(*) FROM space_inquiries WHERE status='new'"),
+            'north_america_interests': count('SELECT COUNT(*) FROM membership_price_tests'),
             'ai_studio_active': count('''SELECT COUNT(DISTINCT s.user_id) FROM ai_subscriptions s
                                           JOIN artist_profiles p ON p.user_id=s.user_id AND p.status='active'
                                           JOIN users u ON u.id=s.user_id AND u.disabled=0

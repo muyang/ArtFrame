@@ -40,6 +40,7 @@ PUBLIC = {
     ('GET', '/store/products'), ('GET', '/store/products/{product_id}'),
     ('POST', '/store/trials'),                                                                # concept prototype trial registration
     ('POST', '/space-inquiries'),                                                             # B2B space inquiry (rate-limited)
+    ('POST', '/north-america/interest'),                                                      # NA membership pricing-test waitlist
     ('GET', '/pilot/invites/{token}'), ('POST', '/pilot/invites/{token}/accept'),             # one-time household invitation
     ('GET', '/website'), ('GET', '/website/assets/{file}'),
     ('GET', '/membership/plans'), ('GET', '/seo'), ('POST', '/track/visit'), ('GET', '/categories'),

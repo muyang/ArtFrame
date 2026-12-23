@@ -1041,6 +1041,29 @@ def m027_trial_preorders(conn) -> None:
     add_column(conn, 'store_trials', 'delivery_window', "TEXT NOT NULL DEFAULT ''")
 
 
+
+def m028_na_membership_price_test(conn) -> None:
+    """North America membership pricing-test waitlist, not an order or a subscription."""
+    conn.script([f'''CREATE TABLE IF NOT EXISTS membership_price_tests (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          email TEXT NOT NULL UNIQUE,
+          city TEXT NOT NULL DEFAULT '',
+          country TEXT NOT NULL DEFAULT 'US',
+          plan TEXT NOT NULL CHECK(plan IN ('month','year')),
+          note TEXT NOT NULL DEFAULT '',
+          monthly_price_cents INTEGER NOT NULL,
+          annual_price_cents INTEGER NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'USD',
+          price_version TEXT NOT NULL DEFAULT 'na-2026-12',
+          ref_code TEXT NOT NULL DEFAULT '',
+          source TEXT NOT NULL DEFAULT 'north_america',
+          consent_at {F} NOT NULL,
+          created_at {F} NOT NULL)''',
+        'CREATE INDEX IF NOT EXISTS na_price_tests_by_created ON membership_price_tests(created_at)',
+        'CREATE INDEX IF NOT EXISTS na_price_tests_by_plan ON membership_price_tests(plan)'])
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -1069,6 +1092,7 @@ MIGRATIONS = [
     (25, 'ai_studio', m025_ai_studio),
     (26, 'artist_pool', m026_artist_pool),
     (27, 'trial_preorders', m027_trial_preorders),
+    (28, 'na_price_test', m028_na_membership_price_test),
 ]
 
 

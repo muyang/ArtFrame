@@ -1192,3 +1192,29 @@ button.we-card-head{cursor:pointer}
 .trial-preorder-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .trial-preorder-wide{grid-column:1/-1}
 @media (max-width:560px){.trial-preorder-grid{grid-template-columns:1fr}.trial-preorder-wide{grid-column:auto}}
+/* North America membership price test. */
+.na-page{background:#faf8f4;color:var(--ink)}
+.na-hero{background:radial-gradient(circle at 80% 20%,#f0e8da 0,transparent 44%),linear-gradient(135deg,#f8f4ec,#f2efe8)}
+.na-section{width:min(1080px,calc(100% - 48px));margin:0 auto;padding:76px 0}
+.na-hero .na-section{padding:100px 0 88px}
+.na-eyebrow{letter-spacing:.18em;text-transform:uppercase;font-size:12px;color:#8b7f6d;margin-bottom:16px}
+.na-hero h1{font-family:var(--serif);font-size:clamp(40px,6vw,72px);font-weight:500;line-height:1.12;max-width:13ch;color:#1e2c27}
+.na-lede{font-size:17px;line-height:1.8;color:#647168;max-width:760px;margin-top:20px}
+.na-note{font-size:13px;line-height:1.8;color:#8c8374;max-width:780px;margin-top:18px}
+.na-section h2{font-family:var(--serif);font-size:30px;font-weight:500;line-height:1.25}
+.na-price-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:32px}
+.na-price-card{background:#fff;border:1px solid #e2d9ca;border-radius:20px;padding:30px;display:flex;flex-direction:column;align-items:flex-start;gap:20px}
+.na-price-card:nth-child(2){background:#f4f1ea}
+.na-card-label{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#948671}
+.na-price{font-family:var(--serif);font-size:46px;font-weight:500;color:#26362f;margin:-4px 0 0}
+.na-price small{font-family:var(--sans,inherit);font-size:16px;color:#627269;margin-left:6px}
+.na-form-section{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:52px;border-top:1px solid #e6e0d4}
+.na-form-intro svg{color:#587264;margin-bottom:18px}
+.na-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;background:#fff;border:1px solid #e5ded1;border-radius:22px;padding:26px}
+.na-form input,.na-form select,.na-form textarea{border-color:#ded7ca!important}
+.na-wide{grid-column:1/-1}
+.na-form-actions{display:flex;justify-content:flex-end}
+.na-success{display:flex;gap:15px;align-items:flex-start;background:#eef4ed;border:1px solid #d9e5d8;border-radius:20px;padding:28px;color:#41594e}
+.na-success strong{font-size:18px}
+.na-success p{margin-top:8px;font-size:14px;line-height:1.8}
+@media (max-width:800px){.na-section{padding:52px 0}.na-hero .na-section{padding:70px 0}.na-price-grid,.na-form-section{grid-template-columns:1fr}.na-form-section{gap:26px}.na-form{grid-template-columns:1fr}.na-section h2{font-size:26px}}
