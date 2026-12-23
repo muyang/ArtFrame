@@ -4620,6 +4620,66 @@
         ]
       }
     },
+    "/api/v1/admin/billing/orders": {
+      "get": {
+        "operationId": "billing_orders_api_v1_admin_billing_orders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Billing Orders",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/orders.csv": {
+      "get": {
+        "operationId": "billing_orders_csv_api_v1_admin_billing_orders_csv_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Billing Orders Csv",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
     "/api/v1/admin/campaigns": {
       "get": {
         "description": "Posts and ad placements with their results, newest first, plus totals and visits per day for the last two weeks.",

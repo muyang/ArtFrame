@@ -197,10 +197,10 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
                              JOIN playback_events e ON e.device_id=d.id
                              WHERE i.accepted_workspace_id IS NOT NULL AND e.continues=0
                                AND COALESCE(e.played_at, e.received_at)>=?''', now - 7 * 86400)
-        paid = conn.execute('''SELECT COUNT(DISTINCT r.workspace_id) AS homes, COALESCE(SUM(r.price_cents),0) AS cents
-                               FROM member_renewals r
-                               WHERE r.status='confirmed'
-                                 AND r.workspace_id IN (SELECT accepted_workspace_id FROM pilot_invites WHERE accepted_workspace_id IS NOT NULL)''').fetchone()
+        paid = conn.execute('''SELECT COUNT(DISTINCT owner_id) AS homes, COALESCE(SUM(amount_cents),0) AS cents
+                               FROM billing_orders
+                               WHERE product='membership' AND status='paid' AND owner_type='workspace'
+                                 AND owner_id IN (SELECT accepted_workspace_id FROM pilot_invites WHERE accepted_workspace_id IS NOT NULL)''').fetchone()
         artists = count("SELECT COUNT(DISTINCT artist_user_id) FROM artworks WHERE source='artist' AND catalog_status='approved'")
         published = count("SELECT COUNT(*) FROM artworks WHERE source='artist' AND catalog_status='approved'")
         pending_works = count("SELECT COUNT(*) FROM artworks WHERE source='artist' AND catalog_status='pending'")

@@ -808,6 +808,72 @@ def m020_pilot_invites(conn) -> None:
         'CREATE INDEX IF NOT EXISTS pilot_invites_by_created ON pilot_invites(created_at)'])
 
 
+def m021_billing_ledger(conn) -> None:
+    """One money ledger for membership now and for spaces / creator tools later.
+
+    The existing member_renewals rows stay the request-and-history store. A confirmed membership renewal
+    gets one paid billing_order and one payment transaction; the migration backfills already-confirmed
+    renewals. New payment providers and products will write the same two tables.
+    """
+    conn.script([f'''CREATE TABLE IF NOT EXISTS billing_orders (
+          id TEXT PRIMARY KEY,
+          number TEXT NOT NULL UNIQUE,
+          owner_type TEXT NOT NULL,
+          owner_id TEXT NOT NULL,
+          product TEXT NOT NULL,
+          source_ref TEXT NOT NULL,
+          description_zh TEXT NOT NULL DEFAULT '',
+          description_en TEXT NOT NULL DEFAULT '',
+          amount_cents INTEGER NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'CNY',
+          status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','paid','cancelled','refunded')),
+          provider TEXT NOT NULL DEFAULT 'manual',
+          provider_ref TEXT NOT NULL DEFAULT '',
+          metadata TEXT NOT NULL DEFAULT '{{}}',
+          created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+          created_at {F} NOT NULL,
+          paid_at {F},
+          cancelled_at {F},
+          refunded_at {F},
+          UNIQUE(product, source_ref))''',
+        'CREATE INDEX IF NOT EXISTS billing_orders_by_owner ON billing_orders(owner_type, owner_id, created_at)',
+        'CREATE INDEX IF NOT EXISTS billing_orders_by_created ON billing_orders(created_at)',
+        f'''CREATE TABLE IF NOT EXISTS billing_transactions (
+          id TEXT PRIMARY KEY,
+          order_id TEXT NOT NULL REFERENCES billing_orders(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL CHECK(kind IN ('payment','refund')),
+          amount_cents INTEGER NOT NULL,
+          currency TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          provider_ref TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'succeeded' CHECK(status IN ('pending','succeeded','failed','cancelled')),
+          note TEXT NOT NULL DEFAULT '',
+          created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+          created_at {F} NOT NULL)''',
+        'CREATE INDEX IF NOT EXISTS billing_transactions_by_order ON billing_transactions(order_id, created_at)'])
+
+    # Membership payments confirmed before this ledger existed must be reconcilable in the same place.
+    for renewal in conn.execute("SELECT * FROM member_renewals WHERE status='confirmed'").fetchall():
+        actor = renewal['decided_by'] if renewal['decided_by'] and conn.execute(
+            'SELECT 1 FROM users WHERE id=?', (renewal['decided_by'],)).fetchone() else None
+        order_id = 'bo_' + secrets.token_hex(10)
+        paid_at = renewal['decided_at'] or renewal['created_at']
+        conn.execute('''INSERT INTO billing_orders(id,number,owner_type,owner_id,product,source_ref,description_zh,description_en,
+                                                       amount_cents,currency,status,provider,provider_ref,metadata,created_by,created_at,paid_at)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                     (order_id, 'BO-' + renewal['number'], 'workspace', renewal['workspace_id'], 'membership', renewal['id'],
+                      renewal['plan_name_zh'], renewal['plan_name_en'], renewal['price_cents'], 'CNY', 'paid', 'manual',
+                      renewal['payment_reference'], json.dumps({'plan_id': renewal['plan_id'], 'days': renewal['days'],
+                                                                'renewal_id': renewal['id'], 'renewal_number': renewal['number'],
+                                                                'period_start': renewal['period_start'], 'period_end': renewal['period_end']},
+                                                               ensure_ascii=False),
+                      actor, renewal['created_at'], paid_at))
+        conn.execute('''INSERT INTO billing_transactions(id,order_id,kind,amount_cents,currency,provider,provider_ref,status,note,created_by,created_at)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
+                     ('bt_' + secrets.token_hex(10), order_id, 'payment', renewal['price_cents'], 'CNY', 'manual',
+                      renewal['payment_reference'], 'succeeded', '', actor, paid_at))
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -829,6 +895,7 @@ MIGRATIONS = [
     (18, 'concept_store', m018_concept_store),
     (19, 'miowl_brand', m019_miowl_brand),
     (20, 'pilot_invites', m020_pilot_invites),
+    (21, 'billing_ledger', m021_billing_ledger),
 ]
 
 

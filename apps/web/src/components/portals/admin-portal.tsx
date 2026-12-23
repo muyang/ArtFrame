@@ -5,7 +5,7 @@
  */
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
-import {Award, BadgeCheck, Building2, Hourglass, CircleCheck, FileSignature, GalleryHorizontalEnd, PanelsTopLeft, Radar, Share2, CircleX, ClipboardCheck, ClipboardList, LayoutDashboard, Library, LifeBuoy, Megaphone, Package, Palette, ScrollText, Settings, ShieldAlert, Store, Upload, UserPlus, Users, Wallet, Sparkles} from 'lucide-react';
+import {Award, BadgeCheck, Building2, Hourglass, CircleCheck, FileSignature, GalleryHorizontalEnd, PanelsTopLeft, Radar, Share2, CircleX, ClipboardCheck, ClipboardList, LayoutDashboard, Library, LifeBuoy, Megaphone, Package, Palette, ReceiptText, ScrollText, Settings, ShieldAlert, Store, Upload, UserPlus, Users, Wallet, Sparkles} from 'lucide-react';
 import {api, errorKey, formatTime, setDisplayMoney} from '@/lib/api';
 import {CategoryName} from '@/lib/categories';
 import PortalShell, {readTab, writeTab} from './portal-shell';
@@ -18,6 +18,7 @@ import {AnnouncementsPanel, FeedbackInbox, SettingsPanel} from './admin-site';
 import {AuditLog} from './admin-audit';
 import {RoyaltiesPanel} from './admin-royalties';
 import {OrdersPanel, ProductsPanel, TrialsPanel} from './admin-store';
+import {BillingPanel} from './admin-billing';
 import WebsiteEditor from './website/editor';
 import {MembersPanel} from './admin-members';
 import {CollectionsPanel} from './admin-collections';
@@ -26,12 +27,12 @@ import {AgreementPanel} from './admin-agreement';
 import {EditionsPanel} from './admin-editions';
 import {AiServicesPanel} from './admin-ai';
 
-const TABS = ['overview', 'orders', 'products', 'trials', 'website', 'campaigns', 'seo', 'members', 'users', 'workspaces', 'announcements', 'feedback',
+const TABS = ['overview', 'orders', 'billing', 'products', 'trials', 'website', 'campaigns', 'seo', 'members', 'users', 'workspaces', 'announcements', 'feedback',
   'reviews', 'catalog', 'collections', 'editions', 'artists', 'agreement', 'royalties', 'settings', 'ai', 'audit'] as const;
 type TabKey = typeof TABS[number];
-const ICONS = {overview: LayoutDashboard, reviews: ClipboardCheck, catalog: Library, artists: Palette, royalties: Wallet, orders: Package, products: Store, trials: ClipboardList, website: PanelsTopLeft, users: Users, workspaces: Building2,
+const ICONS = {overview: LayoutDashboard, reviews: ClipboardCheck, catalog: Library, artists: Palette, royalties: Wallet, orders: Package, billing: ReceiptText, products: Store, trials: ClipboardList, website: PanelsTopLeft, users: Users, workspaces: Building2,
   announcements: Megaphone, feedback: LifeBuoy, settings: Settings, audit: ScrollText, members: BadgeCheck, collections: GalleryHorizontalEnd, campaigns: Share2, seo: Radar, agreement: FileSignature, editions: Award, ai: Sparkles};
-const GROUPS: Partial<Record<TabKey, string>> = {orders: 'adminGroup_store', products: 'adminGroup_store', trials: 'adminGroup_store', website: 'adminGroup_store',
+const GROUPS: Partial<Record<TabKey, string>> = {orders: 'adminGroup_store', billing: 'adminGroup_store', products: 'adminGroup_store', trials: 'adminGroup_store', website: 'adminGroup_store',
   campaigns: 'adminGroup_growth', seo: 'adminGroup_growth',
   members: 'adminGroup_accounts', users: 'adminGroup_accounts', workspaces: 'adminGroup_accounts', announcements: 'adminGroup_accounts', feedback: 'adminGroup_accounts',
   reviews: 'adminGroup_content', catalog: 'adminGroup_content', collections: 'adminGroup_content', editions: 'adminGroup_content', artists: 'adminGroup_content', agreement: 'adminGroup_content', royalties: 'adminGroup_content',
@@ -74,6 +75,7 @@ export default function AdminPortal() {
     {tab === 'artists' && <ArtistsPanel onNotice={setNotice} onChanged={loadOverview} onWorks={name => openCatalog({source: 'artist', q: name})}/>}
     {tab === 'royalties' && <RoyaltiesPanel onNotice={setNotice} onSettings={() => setTab('settings')}/>}
     {tab === 'orders' && <OrdersPanel onNotice={setNotice} onChanged={loadOverview}/>}
+    {tab === 'billing' && <BillingPanel onNotice={setNotice}/>}
     {tab === 'products' && <ProductsPanel onNotice={setNotice}/>}
     {tab === 'trials' && <TrialsPanel onNotice={setNotice}/>}
     {tab === 'website' && <WebsiteEditor onNotice={setNotice}/>}

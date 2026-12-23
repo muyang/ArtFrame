@@ -426,6 +426,8 @@ def confirm_renewal(renewal_id: str, req: Confirmation, ctx: Ctx = Depends(platf
         conn.execute('''UPDATE member_renewals SET status='confirmed', decided_at=?, decided_by=?, payment_reference=?, admin_note=?,
                         period_start=?, period_end=? WHERE id=?''',
                      (now, ctx.user_id, reference, req.admin_note.strip(), change['until_after'] - row['days'] * DAY, change['until_after'], renewal_id))
+        from . import billing
+        billing.record_membership_renewal(conn, row, reference, ctx.user_id, now)
         platform_record(ctx, 'membership.renewal_confirmed', row['number'],
                         {'workspace': row['workspace_id'], 'days': row['days'], 'price_cents': row['price_cents'], 'until': change['until_after']}, conn=conn)
         return renewal_out(conn.execute(RENEWAL_SQL + ' WHERE r.id=?', (renewal_id,)).fetchone(), staff=True)

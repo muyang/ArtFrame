@@ -2,7 +2,7 @@
 
 日期：2026-12-23  
 适用：90 天付费试点（首期上海、杭州）  
-当前数据源：`pilot_invites`、`workspaces`、`memberships`、`devices`、`playback_events`、`member_renewals`、`artworks`、`store_trials`。
+当前数据源：`pilot_invites`、`workspaces`、`memberships`、`devices`、`playback_events`、`billing_orders`、`artworks`、`store_trials`。
 
 ## 当前已上线的指标
 
@@ -13,7 +13,7 @@
 | 有效会员家庭 | 已加入家庭中，按当前会员宽限期仍有效的家庭数 | `workspaces.member_until` + `membership_entitled` 规则 | 过期、无会员、内部测试账号 |
 | 已首次投屏 | 已加入家庭中至少有一条非继续型播放事件的家庭数 | `playback_events` 与 `devices` | 只有配对、没有实际播放 |
 | 7 日活跃家庭 | 最近 7 天有非继续型播放事件的已加入家庭数 | `playback_events` | 仅登录、仅上传、仅配对 |
-| 已确认付款家庭 / 金额 | 已加入家庭中至少有一笔 `member_renewals` 已确认付款的家庭数和金额 | `member_renewals`（状态为 confirmed） | 待确认、被拒绝、免费赠期、内部测试 |
+| 已确认付款家庭 / 金额 | 已加入家庭中至少有一笔已收款会员订单的家庭数和金额 | `billing_orders`（product=membership, status=paid） | 待付款、取消、免费赠期、内部测试 |
 | 艺术家 / 已发布作品 | 有已批准作品的去重艺术家账号数 / 已批准艺术家作品数 | `artworks`（source=artist, catalog_status=approved） | 待审、拒绝、平台示例、用户私有上传 |
 | 硬件试用登记 | 去重邮箱的硬件试用登记数 | `store_trials` | 其中不是预订单；预订单字段尚未上线 |
 
