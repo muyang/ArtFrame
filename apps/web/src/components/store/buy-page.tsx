@@ -11,6 +11,7 @@ import {useLocale, useTranslations} from 'next-intl';
 import {ArrowLeft, CircleCheck, LogIn, Minus, Plus, ShoppingBag, UserPlus} from 'lucide-react';
 import {api, errorKey, formatMoney, Me, rememberSignedIn} from '@/lib/api';
 import StoreShell from './store-shell';
+import {useLink} from './site-context';
 import FrameMockup from './frame-mockup';
 import {Order, pick, Product, specLines, useAuthStatus, useShowcase} from './store-data';
 
@@ -19,6 +20,7 @@ const MAX_QUANTITY = 10;
 export default function BuyPage() {
   const t = useTranslations();
   const locale = useLocale();
+  const link = useLink();
   const status = useAuthStatus();
   const works = useShowcase() || [];
   const [product, setProduct] = useState<Product | null | undefined>(undefined);
@@ -145,7 +147,7 @@ export default function BuyPage() {
             </div>}
             {error && <p className="form-error" role="alert">{message(error)}</p>}
             <button className="store-button primary wide" disabled={busy}>{t(busy ? 'sending' : 'trialSubmit')}</button>
-            <p className="help-text">{t('trialPrivacy')}</p>
+            <p className="help-text">{t('trialPrivacy')} <a href={link('/privacy')}>{t('storePrivacy')}</a></p>
           </form>
         </section>
       </div>
