@@ -4,17 +4,17 @@
  * glance, the collections it follows, and what is new in the library. Technical history sits behind a disclosure.
  */
 import {useLocale, useTranslations} from 'next-intl';
-import {ArrowRight, BellRing, Columns3, Images, Moon, Plus, Send, SlidersHorizontal} from 'lucide-react';
-import {Artwork, Command, Device, MembershipSummary, ScreenGroup} from '@/lib/api';
-import {asleepNow, Framed, Plaque, Section, titleOf, useRelativeTime} from '../shell/gallery';
+import {ArrowRight, BellRing, Building2, Columns3, Images, Moon, Plus, Send, SlidersHorizontal} from 'lucide-react';
+import {Artwork, Command, Device, MembershipSummary, ScreenGroup, SpaceSummary} from '@/lib/api';
+import {asleepNow, formatDay, Framed, Plaque, Section, titleOf, useRelativeTime} from '../shell/gallery';
 import {Activity} from './frames';
 import {MembershipCard} from './membership';
 
 type Go = (view: 'library' | 'devices' | 'playlists' | 'collections' | 'membership' | 'walls') => void;
 
-export function HomeView({devices, artworks, commands, groups, loading, canAdmin, membership, pendingRenewal, onGo, onPair, onDetail, onSettings}: {
+export function HomeView({devices, artworks, commands, groups, loading, canAdmin, membership, space, pendingRenewal, onGo, onPair, onDetail, onSettings}: {
   devices: Device[]; artworks: Artwork[]; commands: Command[]; groups: ScreenGroup[]; loading: boolean; canAdmin: boolean;
-  membership: MembershipSummary | null | undefined; pendingRenewal: boolean;
+  membership: MembershipSummary | null | undefined; space?: SpaceSummary | null; pendingRenewal: boolean;
   onGo: Go; onPair: () => void; onDetail: (art: Artwork) => void; onSettings: (device: Device) => void;
 }) {
   const t = useTranslations();
@@ -65,7 +65,7 @@ export function HomeView({devices, artworks, commands, groups, loading, canAdmin
     </section>}
 
     <div className="g-home-cards">
-      <MembershipCard membership={membership} pending={pendingRenewal} onOpen={() => onGo('membership')}/>
+      {space ? <SpaceCard space={space} onOpen={() => onGo('devices')}/> : <MembershipCard membership={membership} pending={pendingRenewal} onOpen={() => onGo('membership')}/>}
       <button type="button" className="mb-card col-teaser" onClick={() => onGo('collections')}>
         <span className="mb-seal"><BellRing size={22} strokeWidth={1.5}/></span>
         <span className="mb-card-text"><small>{t('nav_collections')}</small>
@@ -83,4 +83,20 @@ export function HomeView({devices, artworks, commands, groups, loading, canAdmin
 
     {commands.length > 0 && <details className="g-details"><summary>{t('galActivity')}</summary><Activity devices={devices} commands={commands}/></details>}
   </>;
+}
+
+
+function SpaceCard({space, onOpen}: {space: SpaceSummary; onOpen: () => void}) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const status = t.has(`spaceStatus_${space.status}`) ? t(`spaceStatus_${space.status}`) : space.status;
+  const line = space.paid_until
+    ? t('spaceCardLine', {screens: space.screens, limit: space.screen_limit, date: formatDay(locale, space.paid_until)})
+    : t('spaceCardNoPeriod');
+  return <button type="button" className={`mb-card space-card space-${space.status}`} onClick={onOpen}>
+    <span className="mb-seal"><Building2 size={22} strokeWidth={1.5}/></span>
+    <span className="mb-card-text"><small>{t('spaceCardTitle')} · {status}</small><strong>{space.name}</strong>
+      <span>{line}{space.entitled ? '' : ` · ${t('spaceCardPaused')}`}</span></span>
+    <span className="mb-card-go">{t('spaceCardOpen')}</span>
+  </button>;
 }

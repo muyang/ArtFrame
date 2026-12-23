@@ -476,7 +476,7 @@ def me_payload(conn, ctx: Ctx) -> dict:
     roles = staff_roles(conn, ctx.user_id)
     profile = conn.execute('SELECT display_name, bio, website, status, status_note FROM artist_profiles WHERE user_id=?', (ctx.user_id,)).fetchone()
     portals = portals_of(bool(workspaces), bool(profile), roles)
-    from . import agreements, membership
+    from . import agreements, membership, spaces
     person = conn.execute('SELECT country, locale FROM users WHERE id=?', (ctx.user_id,)).fetchone()
     return {'user': {'id': ctx.user_id, 'email': ctx.email, 'name': ctx.name, 'country': person['country'], 'locale': person['locale']},
             # The currency this person reads amounts in, and its reference rate against CNY (1 = shown in CNY).
@@ -484,6 +484,7 @@ def me_payload(conn, ctx: Ctx) -> dict:
             'workspace_id': ctx.workspace_id or None, 'role': ctx.role or None, 'workspaces': workspaces,
             'workspace': workspace_experience(conn, ctx.workspace_id) if ctx.workspace_id else None,
             'membership': membership.summary(conn, ctx.workspace_id) if ctx.workspace_id else None,
+            'space': spaces.workspace_space(conn, ctx.workspace_id) if ctx.workspace_id else None,
             'staff_roles': roles, 'artist': {**dict(profile), 'agreement': agreements.status(conn, ctx.user_id)} if profile else None,
             'portals': portals, 'entities': entities_of(portals)}
 

@@ -3222,5 +3222,10 @@
   "spaceInviteBody": "Send this link to {email}. On acceptance they become an administrator of this space workspace. The link is shown once and expires in 7 days.",
   "spaceInviteNote": "The customer uses the existing workspace owner portal, not a separate enterprise backend. Space content still depends on a paid monthly period.",
   "spaceInviteCreated": "Customer invitation link created",
-  "spaceInviteExpires": "Expires {date}"
+  "spaceInviteExpires": "Expires {date}",
+  "spaceCardTitle": "Managed space",
+  "spaceCardLine": "{screens}/{limit} screens · paid through {date}",
+  "spaceCardNoPeriod": "No paid monthly period yet",
+  "spaceCardPaused": "content access paused",
+  "spaceCardOpen": "Screens"
 }

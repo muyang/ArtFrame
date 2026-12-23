@@ -41,6 +41,9 @@ export type Device = {id: string; name: string; model: string; is_bound: boolean
 export type MembershipState = 'none' | 'active' | 'expiring' | 'grace' | 'expired';
 /** A home's membership in short (see /api/membership for plans, renewals and history). `entitled`: members' works can be shown. */
 export type MembershipSummary = {state: MembershipState; entitled: boolean; member_since: number | null; member_until: number | null; days_left: number | null; grace_until: number | null};
+export type SpaceSummary = {name: string; status: string; city: string; currency: string; monthly_fee_cents: number;
+  screen_limit: number; screens: number; paid_until: number | null; entitled: boolean; status_note: string;
+  paused_at: number | null; ended_at: number | null; period_end: number | null};
 export type Entity = 'member' | 'artist' | 'admin';
 export type TestAccounts = {accounts: {kind: 'member' | 'artist' | 'duo' | 'admin'; email: string; name: string}[]; password: string};
 export type Command = {id: string; device_id: string; status: string; created_at: number; attempts: number; error: string | null};
@@ -71,7 +74,7 @@ export type Me={user:{id:string;email:string;name:string;country?:string;locale?
   artist:{display_name:string;bio:string;website:string;status:'active'|'suspended';status_note:string;
     agreement?:{current_version:number;signed_version:number|null;signed_at:number|null;up_to_date:boolean}}|null;portals:Portal[];
   /** Who this account is: a member (it has a home for frames), an artist, an administrator. One account can be several. */
-  entities?:Entity[];membership?:MembershipSummary|null};
+  entities?:Entity[];membership?:MembershipSummary|null;space?:SpaceSummary|null};
 export type Member={id:string;email:string;name:string;role:Role;created_at:number};
 export type Invitation={id:string;email:string;role:Role;created_at:number;expires_at:number};
 export type AuditEntry={id:string;action:string;target:string|null;email:string|null;ip:string|null;created_at:number;detail:Record<string,unknown>};

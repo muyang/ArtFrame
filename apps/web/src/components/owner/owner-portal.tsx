@@ -183,7 +183,7 @@ export default function OwnerPortal() {
       <span>{t(`orderCallout_${o.status}`, {product: pick(locale, o.product_name_zh, o.product_name_en), number: o.number})}{o.tracking ? ` · ${o.tracking}` : ''}</span>
       <strong>{t('mbOpen')}</strong></button>)}
     {view === 'overview' && <HomeView devices={devices} artworks={artworks} commands={commands} groups={groups} loading={loading} canAdmin={canAdmin}
-      membership={member} pendingRenewal={pendingRenewal} onGo={setView} onPair={() => setPairOpen(true)} onDetail={setDetail} onSettings={setSettingsFor}/>}
+      membership={member} space={me.space} pendingRenewal={pendingRenewal} onGo={setView} onPair={() => setPairOpen(true)} onDetail={setDetail} onSettings={setSettingsFor}/>}
     {view === 'library' && <LibraryView artworks={artworks} devices={devices} groups={groups} loading={loading} entitled={entitled} tray={tray} onTray={setTray}
       onDetail={setDetail} onFavorite={art => void favorite(art)} onArrange={() => setView('playlists')} onNotice={setNotice} onRefresh={refresh}
       onMembership={() => setView('membership')}/>}

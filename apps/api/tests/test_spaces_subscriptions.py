@@ -139,6 +139,8 @@ def test_paid_space_months_grant_premium_content_access(client):
         assert client.post(f"{V1}/admin/billing/orders/{monthly['id']}/mark-paid", json={'payment_reference': 'SPACE-MONTH'}).status_code == 200
         allowed = client.post('/api/v1/devices/push', json={'device_id': device_id, 'artwork_id': work_id})
         assert allowed.status_code == 202, allowed.text
+        summary = client.get('/api/v1/auth/me').json()['space']
+        assert summary['entitled'] is True and summary['paid_until'] > time.time()
         assert client.get(f'{V1}/collections').json()['entitled'] is True
     finally:
         client.post('/api/v1/auth/switch-workspace', json={'workspace_id': client.workspace_id})

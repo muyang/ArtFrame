@@ -105,6 +105,43 @@ def space_entitled(conn, workspace_id: str, now: Optional[float] = None) -> bool
     return False
 
 
+def paid_space_until(conn, workspace_id: str) -> Optional[float]:
+    """Latest paid monthly period end for a space workspace (used by the customer home card)."""
+    latest = None
+    orders = conn.execute("""SELECT metadata FROM billing_orders
+                             WHERE owner_type='workspace' AND owner_id=? AND product='space' AND status='paid'""",
+                          (workspace_id,)).fetchall()
+    for order in orders:
+        try:
+            metadata = json.loads(order['metadata'] or '{}')
+        except (TypeError, ValueError):
+            continue
+        if metadata.get('kind') != 'monthly':
+            continue
+        try:
+            end = float(metadata.get('period_end'))
+        except (TypeError, ValueError):
+            continue
+        if end is not None and (latest is None or end > latest):
+            latest = end
+    return latest
+
+
+def workspace_space(conn, workspace_id: str, now: Optional[float] = None) -> Optional[dict]:
+    """A customer-facing summary of the managed space attached to a workspace, if any."""
+    now = time.time() if now is None else now
+    row = conn.execute('SELECT * FROM spaces WHERE workspace_id=? ORDER BY created_at DESC LIMIT 1',
+                       (workspace_id,)).fetchone()
+    if not row:
+        return None
+    screens = int(conn.execute('SELECT COUNT(*) FROM devices WHERE workspace_id=? AND is_bound=1', (workspace_id,)).fetchone()[0])
+    return {'name': row['name'], 'status': row['status'], 'city': row['city'], 'currency': row['currency'],
+            'monthly_fee_cents': int(row['monthly_fee_cents']), 'screen_limit': int(row['screen_limit']),
+            'screens': screens, 'paid_until': paid_space_until(conn, workspace_id),
+            'entitled': space_entitled(conn, workspace_id, now), 'status_note': row['status_note'],
+            'paused_at': row['paused_at'], 'ended_at': row['ended_at'], 'period_end': row['period_end']}
+
+
 def _space(conn, space_id: str):
     row = conn.execute('''SELECT s.*, w.name AS workspace_name FROM spaces s
                           LEFT JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=?''', (space_id,)).fetchone()

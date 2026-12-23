@@ -3222,5 +3222,10 @@
   "spaceInviteBody": "将下方链接发送给 {email}。对方接受后成为该空间工作区的管理员；链接只显示一次，7 天内有效。",
   "spaceInviteNote": "客户使用现有工作区 Owner 门户，不是独立企业后台。空间内容仍按已付费月费周期控制。",
   "spaceInviteCreated": "客户邀请链接已生成",
-  "spaceInviteExpires": "有效期至 {date}"
+  "spaceInviteExpires": "有效期至 {date}",
+  "spaceCardTitle": "管理空间",
+  "spaceCardLine": "屏幕 {screens}/{limit} · 已付至 {date}",
+  "spaceCardNoPeriod": "尚无已付月费周期",
+  "spaceCardPaused": "内容访问已暂停",
+  "spaceCardOpen": "屏幕"
 }
