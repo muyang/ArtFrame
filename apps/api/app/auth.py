@@ -306,7 +306,7 @@ def attribute(conn, user_id: str, request: Request) -> None:
 
 def create_workspace(conn, name: str, owner_id: str) -> str:
     workspace_id, now = 'ws_' + secrets.token_hex(12), time.time()
-    conn.execute('INSERT INTO workspaces(id,name,created_at) VALUES(?,?,?)', (workspace_id, name.strip(), now))
+    conn.execute("INSERT INTO workspaces(id,name,created_at,revenue_rules) VALUES(?,?,?,'v3')", (workspace_id, name.strip(), now))
     conn.execute("INSERT INTO memberships(workspace_id,user_id,role,created_at) VALUES(?,?,'owner',?)", (workspace_id, owner_id, now))
     return workspace_id
 

@@ -5,7 +5,7 @@
  */
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
-import {Award, BadgeCheck, Building2, Hourglass, CircleCheck, FileSignature, GalleryHorizontalEnd, PanelsTopLeft, Radar, Share2, CircleX, ClipboardCheck, ClipboardList, LayoutDashboard, Library, LifeBuoy, Megaphone, Package, Palette, ReceiptText, ScrollText, Settings, ShieldAlert, Store, Upload, UserPlus, Users, Wallet, Sparkles} from 'lucide-react';
+import {Award, BadgeCheck, Building2, Coins, Hourglass, CircleCheck, FileSignature, GalleryHorizontalEnd, PanelsTopLeft, Radar, Share2, CircleX, ClipboardCheck, ClipboardList, LayoutDashboard, Library, LifeBuoy, Megaphone, Package, Palette, ReceiptText, ScrollText, Settings, ShieldAlert, Store, Upload, UserPlus, Users, Wallet, Sparkles} from 'lucide-react';
 import {api, errorKey, formatTime, setDisplayMoney} from '@/lib/api';
 import {CategoryName} from '@/lib/categories';
 import PortalShell, {readTab, writeTab} from './portal-shell';
@@ -21,6 +21,7 @@ import {OrdersPanel, ProductsPanel, TrialsPanel} from './admin-store';
 import {BillingPanel} from './admin-billing';
 import {SpacesPanel} from './admin-spaces';
 import {AiStudioPanel} from './admin-ai-studio';
+import {ArtistPoolPanel} from './admin-artist-pool';
 import WebsiteEditor from './website/editor';
 import {MembersPanel} from './admin-members';
 import {CollectionsPanel} from './admin-collections';
@@ -30,14 +31,14 @@ import {EditionsPanel} from './admin-editions';
 import {AiServicesPanel} from './admin-ai';
 
 const TABS = ['overview', 'orders', 'billing', 'spaces', 'products', 'trials', 'website', 'campaigns', 'seo', 'members', 'users', 'workspaces', 'announcements', 'feedback',
-  'reviews', 'catalog', 'collections', 'editions', 'artists', 'ai_studio', 'agreement', 'royalties', 'settings', 'ai', 'audit'] as const;
+  'reviews', 'catalog', 'collections', 'editions', 'artists', 'ai_studio', 'agreement', 'royalties', 'artist_pool', 'settings', 'ai', 'audit'] as const;
 type TabKey = typeof TABS[number];
 const ICONS = {overview: LayoutDashboard, reviews: ClipboardCheck, catalog: Library, artists: Palette, royalties: Wallet, orders: Package, billing: ReceiptText, spaces: Building2, products: Store, trials: ClipboardList, website: PanelsTopLeft, users: Users, workspaces: Building2, ai_studio: Sparkles,
-  announcements: Megaphone, feedback: LifeBuoy, settings: Settings, audit: ScrollText, members: BadgeCheck, collections: GalleryHorizontalEnd, campaigns: Share2, seo: Radar, agreement: FileSignature, editions: Award, ai: Sparkles};
+  announcements: Megaphone, feedback: LifeBuoy, settings: Settings, audit: ScrollText, members: BadgeCheck, collections: GalleryHorizontalEnd, campaigns: Share2, seo: Radar, agreement: FileSignature, editions: Award, artist_pool: Coins, ai: Sparkles};
 const GROUPS: Partial<Record<TabKey, string>> = {orders: 'adminGroup_store', billing: 'adminGroup_store', spaces: 'adminGroup_store', products: 'adminGroup_store', trials: 'adminGroup_store', website: 'adminGroup_store',
   campaigns: 'adminGroup_growth', seo: 'adminGroup_growth',
   members: 'adminGroup_accounts', users: 'adminGroup_accounts', workspaces: 'adminGroup_accounts', announcements: 'adminGroup_accounts', feedback: 'adminGroup_accounts',
-  reviews: 'adminGroup_content', catalog: 'adminGroup_content', collections: 'adminGroup_content', editions: 'adminGroup_content', artists: 'adminGroup_content', ai_studio: 'adminGroup_content', agreement: 'adminGroup_content', royalties: 'adminGroup_content',
+  reviews: 'adminGroup_content', catalog: 'adminGroup_content', collections: 'adminGroup_content', editions: 'adminGroup_content', artists: 'adminGroup_content', ai_studio: 'adminGroup_content', agreement: 'adminGroup_content', royalties: 'adminGroup_content', artist_pool: 'adminGroup_content',
   settings: 'adminGroup_system', ai: 'adminGroup_system', audit: 'adminGroup_system'};
 type Trend = {day: string; signups: number; plays: number; submissions: number; pairings: number};
 type Overview = {users: number; disabled_users: number; new_users_7d: number; workspaces: number; artists: number; suspended_artists: number;
@@ -80,6 +81,7 @@ export default function AdminPortal() {
     {tab === 'billing' && <BillingPanel onNotice={setNotice}/>}
     {tab === 'spaces' && <SpacesPanel onNotice={setNotice} onChanged={loadOverview}/>}
     {tab === 'ai_studio' && <AiStudioPanel onNotice={setNotice} onChanged={loadOverview}/>}
+    {tab === 'artist_pool' && <ArtistPoolPanel onNotice={setNotice}/>}
     {tab === 'products' && <ProductsPanel onNotice={setNotice}/>}
     {tab === 'trials' && <TrialsPanel onNotice={setNotice}/>}
     {tab === 'website' && <WebsiteEditor onNotice={setNotice}/>}

@@ -2200,6 +2200,47 @@
         "title": "PlaylistRequest",
         "type": "object"
       },
+      "PoolRunRequest": {
+        "properties": {
+          "cohort": {
+            "default": "v3",
+            "pattern": "^(v3|simulation)$",
+            "title": "Cohort",
+            "type": "string"
+          },
+          "payment_fee_percent": {
+            "default": 0,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Payment Fee Percent",
+            "type": "number"
+          },
+          "period": {
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Period",
+            "type": "string"
+          },
+          "rate_percent": {
+            "default": 40,
+            "maximum": 45.0,
+            "minimum": 35.0,
+            "title": "Rate Percent",
+            "type": "number"
+          },
+          "tax_percent": {
+            "default": 0,
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Tax Percent",
+            "type": "number"
+          }
+        },
+        "required": [
+          "period"
+        ],
+        "title": "PoolRunRequest",
+        "type": "object"
+      },
       "ProductRequest": {
         "properties": {
           "active": {
@@ -4594,6 +4635,142 @@
           }
         },
         "summary": "Update Announcement",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/artist-pool/runs": {
+      "get": {
+        "operationId": "list_pool_runs_api_v1_admin_artist_pool_runs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Pool Runs",
+        "tags": [
+          "Admin portal"
+        ]
+      },
+      "post": {
+        "operationId": "create_pool_run_api_v1_admin_artist_pool_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Pool Run",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/artist-pool/runs/{run_id}": {
+      "get": {
+        "operationId": "get_pool_run_api_v1_admin_artist_pool_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Pool Run",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/artist-pool/runs/{run_id}/csv": {
+      "get": {
+        "operationId": "export_pool_run_api_v1_admin_artist_pool_runs__run_id__csv_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Pool Run",
         "tags": [
           "Admin portal"
         ]

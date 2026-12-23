@@ -1182,3 +1182,7 @@ button.we-card-head{cursor:pointer}
 .space-activation .g-sub{margin-bottom:6px}
 .space-activation .field-label{margin:12px 0}
 .callout-warn{border-color:#e8d5ad;background:#fffaf0;color:#7c673d}
+.pool-form-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.pool-form .order-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+@media (max-width:900px){.pool-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.pool-form-grid{grid-template-columns:1fr}}

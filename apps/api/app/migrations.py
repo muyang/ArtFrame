@@ -987,6 +987,48 @@ def m025_ai_studio(conn) -> None:
                      ('studio', 'AI Studio', 'AI Studio', 9900, 'CNY', 30, 20, 30, 1, 1, now, now))
 
 
+
+def m026_artist_pool(conn) -> None:
+    """Members on the new (v3) rules and auditable dry-runs of the artist revenue pool."""
+    add_column(conn, 'workspaces', 'revenue_rules', "TEXT NOT NULL DEFAULT 'legacy'")
+    # Pilot households are part of the new programme. Existing homes stay on their legacy 365-day commitments.
+    conn.execute("UPDATE workspaces SET revenue_rules='v3' WHERE id IN (SELECT accepted_workspace_id FROM pilot_invites WHERE accepted_workspace_id IS NOT NULL)")
+    conn.script([f'''CREATE TABLE IF NOT EXISTS artist_pool_runs (
+          id TEXT PRIMARY KEY,
+          period TEXT NOT NULL,
+          cohort TEXT NOT NULL CHECK(cohort IN ('v3','simulation')),
+          currency TEXT NOT NULL DEFAULT 'CNY',
+          rate_bps INTEGER NOT NULL,
+          fee_bps INTEGER NOT NULL DEFAULT 0,
+          tax_bps INTEGER NOT NULL DEFAULT 0,
+          gross_cents INTEGER NOT NULL,
+          refunds_cents INTEGER NOT NULL,
+          fees_cents INTEGER NOT NULL,
+          tax_cents INTEGER NOT NULL,
+          net_cents INTEGER NOT NULL,
+          pool_cents INTEGER NOT NULL,
+          allocated_cents INTEGER NOT NULL,
+          unallocated_cents INTEGER NOT NULL,
+          eligible_artists INTEGER NOT NULL,
+          total_seconds INTEGER NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+          created_at {F} NOT NULL)''',
+        f'''CREATE TABLE IF NOT EXISTS artist_pool_allocations (
+          id TEXT PRIMARY KEY,
+          run_id TEXT NOT NULL REFERENCES artist_pool_runs(id) ON DELETE CASCADE,
+          artist_user_id TEXT NOT NULL,
+          display_seconds INTEGER NOT NULL,
+          plays INTEGER NOT NULL,
+          share_cents INTEGER NOT NULL,
+          v3_signed INTEGER NOT NULL DEFAULT 0,
+          note TEXT NOT NULL DEFAULT '',
+          created_at {F} NOT NULL)''',
+        'CREATE INDEX IF NOT EXISTS artist_pool_runs_by_created ON artist_pool_runs(created_at)',
+        'CREATE INDEX IF NOT EXISTS artist_pool_allocations_by_run ON artist_pool_allocations(run_id, share_cents)',
+        'CREATE INDEX IF NOT EXISTS artist_pool_allocations_by_artist ON artist_pool_allocations(artist_user_id)'])
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -1013,6 +1055,7 @@ MIGRATIONS = [
     (23, 'space_inquiries', m023_space_inquiries),
     (24, 'space_subscriptions', m024_space_subscriptions),
     (25, 'ai_studio', m025_ai_studio),
+    (26, 'artist_pool', m026_artist_pool),
 ]
 
 

@@ -1079,7 +1079,7 @@ async def device_ws(websocket: WebSocket, device_id: str):
 
 
 from . import (auth, walls, studio, commerce, schedules, ops, artists, platform_admin, site, ai_services, artist_insights, store, website,  # noqa: E402
-               membership, frame_settings, curation, agreements, growth, editions, categories, artist_lab, pilot, billing, spaces, ai_creator)
+               membership, frame_settings, curation, agreements, growth, editions, categories, artist_lab, pilot, billing, spaces, ai_creator, artist_pool)
 
 
 def console_origin(request: Request) -> None:
@@ -1121,6 +1121,7 @@ def mount(prefix: str, legacy: bool) -> None:
         app.include_router(billing.router, prefix=prefix)
         app.include_router(spaces.admin, prefix=prefix + '/admin', **console)
         app.include_router(ai_creator.admin, prefix=prefix + '/admin', **console)
+        app.include_router(artist_pool.admin, prefix=prefix + '/admin', **console)
         app.include_router(billing.admin, prefix=prefix + '/admin', **console)
         app.include_router(frame_settings.router, prefix=prefix)
         app.include_router(curation.router, prefix=prefix)
