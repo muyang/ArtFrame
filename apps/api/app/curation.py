@@ -76,7 +76,7 @@ async def sync_device(device_id: str, cache: Optional[dict] = None) -> str:
         key = content_key(works, ch['interval_seconds'], ch['matte_style'])
         if key == ch['synced_key']:
             return 'current'
-        if any(membership.premium(w) for w in works) and not membership.entitled(conn, ch['workspace_id']):
+        if any(membership.premium(w) for w in works) and not membership.content_entitled(conn, ch['workspace_id']):
             if ch['last_error'] != 'membership_required':
                 conn.execute("UPDATE device_channels SET last_error='membership_required' WHERE device_id=?", (device_id,))
             return 'membership_required'
@@ -153,7 +153,7 @@ def list_collections(ctx: Ctx = Depends(viewer)):
             works = playable(conn, row['id'])
             if works:
                 items.append(collection_out(conn, row, ctx.workspace_id, favs, works))
-        entitled = membership.entitled(conn, ctx.workspace_id)
+        entitled = membership.content_entitled(conn, ctx.workspace_id)
     items.sort(key=lambda c: not c['subscribed'])
     return {'entitled': entitled, 'items': items}
 

@@ -67,6 +67,29 @@ def inquiry_out(row) -> dict:
     return data
 
 
+
+
+def space_entitled(conn, workspace_id: str, now: Optional[float] = None) -> bool:
+    """Whether an active space has a paid monthly service period covering now (setup must also be paid)."""
+    now = time.time() if now is None else now
+    row = conn.execute("SELECT status FROM spaces WHERE workspace_id=? ORDER BY created_at DESC LIMIT 1",
+                       (workspace_id,)).fetchone()
+    if not row or row['status'] != 'active':
+        return False
+    orders = conn.execute("""SELECT metadata FROM billing_orders
+                              WHERE owner_type='workspace' AND owner_id=? AND product='space' AND status='paid'""",
+                          (workspace_id,)).fetchall()
+    for order in orders:
+        try:
+            metadata = json.loads(order['metadata'] or '{}')
+        except (TypeError, ValueError):
+            continue
+        start, end = metadata.get('period_start'), metadata.get('period_end')
+        if metadata.get('kind') == 'monthly' and start is not None and end is not None and start <= now < end:
+            return True
+    return False
+
+
 def _space(conn, space_id: str):
     row = conn.execute('''SELECT s.*, w.name AS workspace_name FROM spaces s
                           LEFT JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=?''', (space_id,)).fetchone()

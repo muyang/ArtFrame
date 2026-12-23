@@ -68,10 +68,18 @@ def premium(artwork) -> bool:
     return artwork['workspace_id'] is None and artwork['source'] != 'demo' and artwork['rights'] != 'sandbox_commerce'
 
 
+def content_entitled(conn, workspace_id: str, now: Optional[float] = None) -> bool:
+    """Content access: a home membership, or an active managed space with a paid monthly period."""
+    if entitled(conn, workspace_id, now):
+        return True
+    from . import spaces
+    return spaces.space_entitled(conn, workspace_id, now)
+
+
 def require(conn, workspace_id: str, works: list) -> None:
-    """Refuse to put members' works on a frame of a home whose membership has ended."""
+    """Refuse to put members' works on a frame without either a home membership or a paid space period."""
     owned = core.collected(conn, workspace_id)  # a collected work is the home's own: it plays without membership
-    if any(premium(w) and w['id'] not in owned for w in works) and not entitled(conn, workspace_id):
+    if any(premium(w) and w['id'] not in owned for w in works) and not content_entitled(conn, workspace_id):
         raise HTTPException(402, 'membership_required')
 
 

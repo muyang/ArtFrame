@@ -1,6 +1,6 @@
 """Space activation and manual subscription orders on the unified ledger."""
 from test_mvp import register
-from test_portals import V1
+from test_portals import V1, artist_client, upload_work
 from test_spaces import INQUIRY
 
 
@@ -105,3 +105,35 @@ def test_a_space_enforces_its_screen_limit_for_paired_and_browser_screens(client
         assert browser.status_code == 409 and browser.json()['detail'] == 'screen_limit_reached'
     finally:
         client.post('/api/auth/switch-workspace', json={'workspace_id': client.workspace_id})
+
+
+def _premium_work(client):
+    painter = artist_client()
+    work = upload_work(painter, 'Space Premium')
+    assert painter.post(f"{V1}/artist/works/{work['id']}/submit").status_code == 200
+    assert client.post(f"{V1}/admin/reviews/{work['id']}/decision", json={'decision': 'approve'}).status_code == 200
+    return work['id']
+
+
+def test_paid_space_months_grant_premium_content_access(client):
+    work_id = _premium_work(client)
+    assert client.post(f'{V1}/space-inquiries', json={**INQUIRY, 'screens': 1}).status_code == 201
+    inquiry = client.get(f'{V1}/admin/space-inquiries').json()['items'][0]
+    result = _activate(client, inquiry)
+    space = result['space']
+    setup = next(order for order in result['orders'] if order['kind'] == 'setup')
+    monthly = next(order for order in result['orders'] if order['kind'] == 'monthly')
+    assert client.post(f"{V1}/admin/billing/orders/{setup['id']}/mark-paid", json={'payment_reference': 'SPACE-SETUP'}).status_code == 200
+    assert client.post('/api/v1/auth/switch-workspace', json={'workspace_id': space['workspace_id']}).status_code == 200
+    try:
+        frame = client.post('/api/v1/devices/browser', json={'name': 'Window screen'})
+        assert frame.status_code == 201, frame.text
+        device_id = frame.json()['device_id']
+        refused = client.post('/api/v1/devices/push', json={'device_id': device_id, 'artwork_id': work_id})
+        assert refused.status_code == 402 and refused.json()['detail'] == 'membership_required'
+        assert client.post(f"{V1}/admin/billing/orders/{monthly['id']}/mark-paid", json={'payment_reference': 'SPACE-MONTH'}).status_code == 200
+        allowed = client.post('/api/v1/devices/push', json={'device_id': device_id, 'artwork_id': work_id})
+        assert allowed.status_code == 202, allowed.text
+        assert client.get(f'{V1}/collections').json()['entitled'] is True
+    finally:
+        client.post('/api/v1/auth/switch-workspace', json={'workspace_id': client.workspace_id})
