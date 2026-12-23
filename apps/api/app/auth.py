@@ -412,10 +412,23 @@ def pending_device(conn, code: str):
                         (hashlib.sha256(code.encode()).hexdigest(), time.time())).fetchone()
 
 
+def screen_limit_reached(conn, workspace_id: str) -> bool:
+    """A managed space has a provisioned screen limit (1-3); bound devices and browser frames both count."""
+    row = conn.execute('SELECT screen_limit FROM spaces WHERE workspace_id=? ORDER BY created_at DESC LIMIT 1',
+                       (workspace_id,)).fetchone()
+    if not row:
+        return False
+    limit = max(1, min(3, int(row['screen_limit'] or 3)))
+    used = int(conn.execute('SELECT COUNT(*) FROM devices WHERE workspace_id=? AND is_bound=1', (workspace_id,)).fetchone()[0])
+    return used >= limit
+
+
 def claim_device(conn, device, workspace_id: str, name: str, user_id: str, ip: str) -> bool:
     """Activate a frame in a home. Returns True when this started (or refreshed) the home's membership: the first
     activation of a hardware frame includes a membership period (see membership.py)."""
     from . import membership
+    if screen_limit_reached(conn, workspace_id):
+        raise HTTPException(409, 'screen_limit_reached')
     name = name.strip() or (device['model'] or 'Miowl')
     conn.execute('UPDATE devices SET is_bound=1,workspace_id=?,name=?,pair_hash=NULL,pair_expires=NULL WHERE id=? AND is_bound=0',
                  (workspace_id, name[:80], device['id']))

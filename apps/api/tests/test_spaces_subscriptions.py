@@ -1,4 +1,5 @@
 """Space activation and manual subscription orders on the unified ledger."""
+from test_mvp import register
 from test_portals import V1
 from test_spaces import INQUIRY
 
@@ -84,3 +85,23 @@ def test_activation_checks_market_status_and_duplicates(client):
     client.patch(f"{V1}/admin/space-inquiries/{lead['id']}", json={'status': 'won'})
     assert client.post(f"{V1}/admin/space-inquiries/{lead['id']}/activate", json={}).status_code == 201
     assert client.post(f"{V1}/admin/space-inquiries/{lead['id']}/activate", json={}).json()['detail'] == 'space_already_activated'
+
+
+def test_a_space_enforces_its_screen_limit_for_paired_and_browser_screens(client):
+    assert client.post(f'{V1}/space-inquiries', json={**INQUIRY, 'screens': 1}).status_code == 201
+    inquiry = client.get(f'{V1}/admin/space-inquiries').json()['items'][0]
+    result = _activate(client, inquiry)
+    space = result['space']
+    assert space['screen_limit'] == 1
+    first = register(client, 'SPACE-LIMIT-1')
+    second = register(client, 'SPACE-LIMIT-2')
+    assert client.post('/api/auth/switch-workspace', json={'workspace_id': space['workspace_id']}).status_code == 200
+    try:
+        paired = client.post('/api/devices/pair', json={'pair_code': first['pair_code'], 'device_name': 'Window'})
+        assert paired.status_code == 200, paired.text
+        refused = client.post('/api/devices/pair', json={'pair_code': second['pair_code'], 'device_name': 'Entrance'})
+        assert refused.status_code == 409 and refused.json()['detail'] == 'screen_limit_reached'
+        browser = client.post('/api/devices/browser', json={'name': 'Extra tab'})
+        assert browser.status_code == 409 and browser.json()['detail'] == 'screen_limit_reached'
+    finally:
+        client.post('/api/auth/switch-workspace', json={'workspace_id': client.workspace_id})

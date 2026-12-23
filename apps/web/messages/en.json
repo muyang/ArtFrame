@@ -3147,5 +3147,6 @@
   "amGateWorks": "Published works",
   "amGatePreorders": "Qualified hardware preorders",
   "amGateMet": "Met",
-  "amGateReconcile": "Refund and reconciliation checks still need at least one real transaction and the payment account; this board does not pretend they are passed."
+  "amGateReconcile": "Refund and reconciliation checks still need at least one real transaction and the payment account; this board does not pretend they are passed.",
+  "screen_limit_reached": "This space has reached its screen limit. Unpair a screen before adding another."
 }

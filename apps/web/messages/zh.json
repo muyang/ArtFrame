@@ -3147,5 +3147,6 @@
   "amGateWorks": "已发布作品",
   "amGatePreorders": "合格硬件预订单",
   "amGateMet": "已达成",
-  "amGateReconcile": "退款/对账仍需至少一笔真实交易和支付账户验证；本板不把它伪装为已通过。"
+  "amGateReconcile": "退款/对账仍需至少一笔真实交易和支付账户验证；本板不把它伪装为已通过。",
+  "screen_limit_reached": "这个空间已达到本空间的屏幕数量上限，请先解除一块屏幕的绑定后再试。"
 }
