@@ -33,7 +33,7 @@ def test_activation_creates_workspace_and_setup_and_monthly_orders(client, other
     assert ws['kind'] == 'space' and owner and owner['role'] == 'owner'
     assert client.get(f'{V1}/admin/space-inquiries').json()['items'][0]['status'] == 'won'
     assert client.get(f'{V1}/admin/spaces').json()['counts']['onboarding'] == 1
-    assert client.get(f'{V1}/admin/pilot/summary').json()['spaces'] == {'active': 0, 'onboarding': 1, 'new_inquiries': 0}
+    assert client.get(f'{V1}/admin/pilot/summary').json()['spaces'] == {'active': 0, 'onboarding': 1, 'new_inquiries': 0, 'paid': 0}
     assert other.get(f'{V1}/admin/spaces').status_code == 403
     assert other.post(f"{V1}/admin/space-inquiries/{inquiry['id']}/activate", json={}).status_code == 403
 
@@ -51,12 +51,16 @@ def test_paying_the_setup_order_activates_the_space_and_next_invoice_waits(clien
     assert paid.json()['status'] == 'paid' and paid.json()['provider_ref'] == 'BANK-SETUP-1'
     listed = client.get(f'{V1}/admin/spaces').json()
     assert listed['counts']['active'] == 1 and listed['items'][0]['status'] == 'active' and listed['items'][0]['started_at']
-    assert client.get(f'{V1}/admin/pilot/summary').json()['spaces']['active'] == 1
+    summary = client.get(f'{V1}/admin/pilot/summary').json()
+    assert summary['spaces']['active'] == 1 and summary['spaces']['paid'] == 0
+    assert summary['gate4']['spaces_paid'] == {'target': 3, 'actual': 0}
     assert any(order['id'] == setup['id'] and order['status'] == 'paid' for order in listed['items'][0]['orders'])
     assert other.post(f"{V1}/admin/billing/orders/{setup['id']}/mark-paid", json={'payment_reference': 'x'}).status_code == 403
     # The first monthly invoice is still pending, so another month cannot be issued yet.
     assert client.post(f"{V1}/admin/spaces/{space['id']}/invoices").status_code == 409
     assert client.post(f"{V1}/admin/billing/orders/{monthly['id']}/mark-paid", json={'payment_reference': 'BANK-MONTH-1'}).status_code == 200
+    summary = client.get(f'{V1}/admin/pilot/summary').json()
+    assert summary['spaces']['paid'] == 1 and summary['gate4']['spaces_paid'] == {'target': 3, 'actual': 1}
     next_invoice = client.post(f"{V1}/admin/spaces/{space['id']}/invoices")
     assert next_invoice.status_code == 201, next_invoice.text
     assert next_invoice.json()['amount_cents'] == 69900 and next_invoice.json()['status'] == 'pending'

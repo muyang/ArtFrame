@@ -7460,7 +7460,7 @@
     },
     "/api/v1/admin/pilot/summary": {
       "get": {
-        "description": "What the first cohort has done so far, from the modules that exist today.\n\nPayments, spaces and paid AI plans will add their counts after those modules ship; until then this\nendpoint deliberately reports only invitation, home, content and hardware-lead facts.",
+        "description": "The first-cohort facts, including the G4 target-vs-actual counters.\n\nOnly real paid orders, approved works and administrator-qualified preorder intents count. A price test\nentry, a trial registration or a pending order is intentionally not a paid outcome.",
         "operationId": "pilot_summary_api_v1_admin_pilot_summary_get",
         "responses": {
           "200": {

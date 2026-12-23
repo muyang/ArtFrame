@@ -1219,3 +1219,16 @@ button.we-card-head{cursor:pointer}
 .na-success p{margin-top:8px;font-size:14px;line-height:1.8}
 @media (max-width:800px){.na-section{padding:52px 0}.na-hero .na-section{padding:70px 0}.na-price-grid,.na-form-section{grid-template-columns:1fr}.na-form-section{gap:26px}.na-form{grid-template-columns:1fr}.na-section h2{font-size:26px}}
 .preorder-status{border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:#fff;font-size:12px;color:var(--ink);max-width:100%}
+
+.gate-board{margin-top:28px;padding-top:4px}
+.gate-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0 12px}
+.gate-card{padding:16px 17px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.gate-card.is-met{border-color:#a9c9b5;background:#f3faf5}
+.gate-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px}
+.gate-top strong{font-size:17px;color:var(--ink)}
+.gate-bar{height:6px;border-radius:99px;background:#eee7dc;margin-top:12px;overflow:hidden}
+.gate-bar span{display:block;height:100%;border-radius:inherit;background:var(--accent)}
+.gate-card.is-met .gate-bar span{background:#4d8a63}
+.gate-card small{display:inline-block;margin-top:8px;color:#4d7b5a;font-weight:600}
+@media (max-width:820px){.gate-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.gate-grid{grid-template-columns:1fr}}

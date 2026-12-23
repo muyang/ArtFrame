@@ -88,10 +88,12 @@ type Summary = {
   homes: {accepted: number; active_members: number; first_play: number; active_7d: number; paid: number; paid_cents: number};
   content: {artists: number; published: number; pending_review: number};
   hardware: {trial_registrations: number; preorder_leads: number; preorder_units: number; preorder_pending_units: number; preorder_excluded_units: number};
-  spaces: {active: number; onboarding: number; new_inquiries: number};
+  spaces: {active: number; onboarding: number; new_inquiries: number; paid: number};
   north_america: {total: number; month: number; year: number};
   ai_creators: {active: number; paid: number};
+  gate4: {spaces_paid: Target; paid_homes: Target; paid_creators: Target; artists: Target; works: Target; preorder_units: Target};
 };
+type Target = {target: number; actual: number};
 
 /** The first-cohort cockpit. It shows only modules that exist; missing modules are named rather than faked as zero. */
 export function PilotSummary({onNotice}: {onNotice: (k: string) => void}) {
@@ -103,7 +105,7 @@ export function PilotSummary({onNotice}: {onNotice: (k: string) => void}) {
   }, [onNotice]);
   useEffect(() => {void load();}, [load]);
   if (!data) return <section className="team-section"><p className="muted">{t('loading')}</p></section>;
-  const {invites, homes, content, hardware, spaces, north_america, ai_creators} = data;
+  const {invites, homes, content, hardware, spaces, north_america, ai_creators, gate4} = data;
   const accepted = (row: {accepted: number; total: number}) => t('amPilotAcceptedOf', {accepted: row.accepted, total: row.total});
   return <section className="team-section">
     <div className="section-heading"><div><h2>{t('amPilotOverviewTitle')}</h2><p>{t('amPilotOverviewHint')}</p></div></div>
@@ -119,9 +121,31 @@ export function PilotSummary({onNotice}: {onNotice: (k: string) => void}) {
       <Kpi label={t('amPilotMetric_north_america')} value={north_america.total} sub={t('amPilotNorthAmericaSub', {month: north_america.month, year: north_america.year})}/>
       <Kpi label={t('amPilotMetric_ai')} value={ai_creators.paid} sub={t('amPilotAiSub', {active: ai_creators.active})}/>
     </section>
+    <section className="gate-board">
+      <div className="section-heading"><div><h2>{t('amGateTitle')}</h2><p>{t('amGateHint')}</p></div></div>
+      <div className="gate-grid">
+        <Gate label={t('amGateSpaces')} {...gate4.spaces_paid} met={t('amGateMet')}/>
+        <Gate label={t('amGateHomes')} {...gate4.paid_homes} met={t('amGateMet')}/>
+        <Gate label={t('amGateCreators')} {...gate4.paid_creators} met={t('amGateMet')}/>
+        <Gate label={t('amGateArtists')} {...gate4.artists} met={t('amGateMet')}/>
+        <Gate label={t('amGateWorks')} {...gate4.works} met={t('amGateMet')}/>
+        <Gate label={t('amGatePreorders')} {...gate4.preorder_units} met={t('amGateMet')}/>
+      </div>
+      <p className="help-text">{t('amGateReconcile')}</p>
+    </section>
     <div className="pilot-breakdowns">
       <div><h3>{t('amPilotByCity')}</h3>{invites.by_city.map(row => <div key={row.city} className="pilot-row"><span>{t(`pilotCity_${row.city}`)}</span><strong>{accepted(row)}</strong></div>)}</div>
       <div><h3>{t('amPilotByCohort')}</h3>{invites.by_cohort.map(row => <div key={row.days} className="pilot-row"><span>{t('amDays', {days: row.days})}</span><strong>{accepted(row)}</strong></div>)}</div>
     </div>
   </section>;
+}
+
+
+function Gate({label, actual, target, met}: {label: string; actual: number; target: number; met: string}) {
+  const percent = target > 0 ? Math.min(100, Math.round((actual / target) * 100)) : 0;
+  return <div className={`gate-card${actual >= target ? ' is-met' : ''}`}>
+    <div className="gate-top"><span>{label}</span><strong>{actual} / {target}</strong></div>
+    <div className="gate-bar" role="progressbar" aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(actual, target)}><span style={{width: `${percent}%`}}/></div>
+    {actual >= target && <small>{met}</small>}
+  </div>;
 }

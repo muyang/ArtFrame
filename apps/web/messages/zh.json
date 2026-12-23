@@ -3137,5 +3137,15 @@
   "preorderStatus_qualified": "合格",
   "preorderStatus_excluded": "不计入",
   "trial_not_found": "找不到这条试用登记。",
-  "trial_not_preorder": "这条试用登记没有预订单意向。"
+  "trial_not_preorder": "这条试用登记没有预订单意向。",
+  "amGateTitle": "G4 门槛进度",
+  "amGateHint": "目标来自 90 天计划：空间、家庭、创作者必须实际付款；作品需已发布；硬件预订单只算后台核对为合格的台数。",
+  "amGateSpaces": "付费空间",
+  "amGateHomes": "付费家庭",
+  "amGateCreators": "付费创作者",
+  "amGateArtists": "已发布艺术家",
+  "amGateWorks": "已发布作品",
+  "amGatePreorders": "合格硬件预订单",
+  "amGateMet": "已达成",
+  "amGateReconcile": "退款/对账仍需至少一笔真实交易和支付账户验证；本板不把它伪装为已通过。"
 }

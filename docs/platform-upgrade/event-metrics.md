@@ -19,9 +19,14 @@
 | 硬件预订单意向台数 | 后台核对为“合格”的预订单记录 `SUM(quantity)` | `store_trials`（`preorder=1 AND preorder_status='qualified'`） | 待核对、不计入、未勾选意向；不是订单/收入 |
 | 北美价格测试登记 | 北美会员价格页的等待名单去重邮箱数 | `membership_price_tests` | 页面访问；不是付款或订阅 |
 | 已启用空间 | `spaces.status='active'` 的空间数 | `spaces` | onboarding、询价、已暂停/已结束 |
+| 付费空间 | 已启用空间且部署费与至少一期月费均为已收款 | `billing_orders`（product=space, setup + monthly paid） | 只付部署费、月费待付、已退款 |
 | 付费创作者 | 有效 Studio 订阅且本订阅期至少一次成功生成的创作者账号数 | `ai_subscriptions` + `ai_usage`（`status='consumed'`） | 只有免费预览、只有订阅但无成功生成、内部账号 |
 
 当前 `GET /api/v1/admin/pilot/summary` 返回上表数据，并已包含空间、创作者 AI 付费、试点付款、硬件预订单和北美价格测试；管理后台的“会员 › 试点”页面会同时显示邀请链接、批次、家庭与内容情况。
+
+## G4 门槛板
+
+管理后台“会员 › 试点”中的 G4 门槛板使用真实计数：付费空间=3、付费家庭=15、付费创作者=5、已发布艺术家=10、已发布作品=30、合格硬件预订单=20。退款/对账不会被标记为通过，直到有至少一笔真实交易和支付账户。
 
 ## 当前未计入试点驾驶舱的事实
 

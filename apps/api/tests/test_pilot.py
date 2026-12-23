@@ -101,6 +101,9 @@ def test_pilot_summary_reports_only_existing_modules(client):
     assert client.post(f"{V1}/admin/member-renewals/{renewal['id']}/confirm", json={'payment_reference': 'PILOT-TEST'}).status_code == 200
     summary = client.get(f'{V1}/admin/pilot/summary').json()
     assert summary['homes']['paid'] == 1 and summary['homes']['paid_cents'] == 4900
+    assert summary['gate4']['paid_homes'] == {'target': 15, 'actual': 1}
+    assert summary['gate4']['spaces_paid'] == {'target': 3, 'actual': 0}
+    assert summary['gate4']['preorder_units'] == {'target': 20, 'actual': 0}
     assert summary['hardware']['trial_registrations'] == 1
     assert summary['content']['artists'] == 0 and summary['content']['published'] == 0
     assert artist_client('not-admin-summary@example.com').get(f'{V1}/admin/pilot/summary').status_code in (401, 403)

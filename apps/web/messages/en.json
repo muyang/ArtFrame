@@ -3137,5 +3137,15 @@
   "preorderStatus_qualified": "Qualified",
   "preorderStatus_excluded": "Excluded",
   "trial_not_found": "That trial registration could not be found.",
-  "trial_not_preorder": "That trial registration has no preorder intent."
+  "trial_not_preorder": "That trial registration has no preorder intent.",
+  "amGateTitle": "G4 target progress",
+  "amGateHint": "Targets from the 90-day plan: spaces, homes and creators must have actually paid; works must be published; only administrator-qualified hardware preorder units count.",
+  "amGateSpaces": "Paid spaces",
+  "amGateHomes": "Paid homes",
+  "amGateCreators": "Paid creators",
+  "amGateArtists": "Published artists",
+  "amGateWorks": "Published works",
+  "amGatePreorders": "Qualified hardware preorders",
+  "amGateMet": "Met",
+  "amGateReconcile": "Refund and reconciliation checks still need at least one real transaction and the payment account; this board does not pretend they are passed."
 }

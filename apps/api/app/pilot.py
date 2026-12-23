@@ -11,6 +11,7 @@ from billing, so an invitation can never be charged or mistaken for a hardware o
 """
 from __future__ import annotations
 
+import json
 import secrets
 import time
 from typing import Literal, Optional
@@ -161,10 +162,10 @@ def list_invites(limit: int = 200, ctx: Ctx = Depends(platform_admin)):
 
 @admin.get('/pilot/summary')
 def pilot_summary(ctx: Ctx = Depends(platform_admin)):
-    """What the first cohort has done so far, from the modules that exist today.
+    """The first-cohort facts, including the G4 target-vs-actual counters.
 
-    Payments, spaces and paid AI plans will add their counts after those modules ship; until then this
-    endpoint deliberately reports only invitation, home, content and hardware-lead facts.
+    Only real paid orders, approved works and administrator-qualified preorder intents count. A price test
+    entry, a trial registration or a pending order is intentionally not a paid outcome.
     """
     now = time.time()
     with core.db() as conn:
@@ -216,6 +217,18 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
                                JOIN artist_profiles p ON p.user_id=s.user_id AND p.status='active'
                                JOIN users u ON u.id=s.user_id AND u.disabled=0
                                WHERE s.status='active' AND s.period_start<=? AND s.period_end>?''', now, now)
+        active_space_ids = {r['id'] for r in conn.execute("SELECT id FROM spaces WHERE status='active'")}
+        paid_space_kinds: dict[str, set] = {}
+        for row in conn.execute("SELECT metadata FROM billing_orders WHERE product='space' AND status='paid'"):
+            try:
+                metadata = json.loads(row['metadata'] or '{}')
+            except (TypeError, ValueError):
+                continue
+            space_id, kind = metadata.get('space_id'), metadata.get('kind')
+            if space_id and kind in ('setup', 'monthly'):
+                paid_space_kinds.setdefault(space_id, set()).add(kind)
+        spaces_paid = sum(1 for space_id, kinds in paid_space_kinds.items()
+                          if space_id in active_space_ids and {'setup', 'monthly'} <= kinds)
         north_america = conn.execute('''SELECT COUNT(*) AS total,
                                                 COALESCE(SUM(CASE WHEN plan='month' THEN 1 ELSE 0 END),0) AS month,
                                                 COALESCE(SUM(CASE WHEN plan='year' THEN 1 ELSE 0 END),0) AS year
@@ -234,9 +247,17 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
         'content': {'artists': artists, 'published': published, 'pending_review': pending_works},
         'hardware': {'trial_registrations': hardware, 'preorder_leads': preorder_leads, 'preorder_units': preorder_units,
                      'preorder_pending_units': preorder_pending_units, 'preorder_excluded_units': preorder_excluded_units},
-        'spaces': {'active': spaces_active, 'onboarding': spaces_onboarding, 'new_inquiries': spaces_new},
+        'spaces': {'active': spaces_active, 'onboarding': spaces_onboarding, 'new_inquiries': spaces_new, 'paid': spaces_paid},
         'north_america': {'total': int(north_america['total']), 'month': int(north_america['month']), 'year': int(north_america['year'])},
         'ai_creators': {'active': ai_active, 'paid': ai_paid},
+        'gate4': {
+            'spaces_paid': {'target': 3, 'actual': spaces_paid},
+            'paid_homes': {'target': 15, 'actual': int(paid['homes'])},
+            'paid_creators': {'target': 5, 'actual': ai_paid},
+            'artists': {'target': 10, 'actual': artists},
+            'works': {'target': 30, 'actual': published},
+            'preorder_units': {'target': 20, 'actual': preorder_units},
+        },
     }
 
 
