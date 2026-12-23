@@ -1118,6 +1118,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/space-inquiries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Space Inquiries */
+        get: operations["list_space_inquiries_api_v1_admin_space_inquiries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/space-inquiries.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Space Inquiries */
+        get: operations["export_space_inquiries_api_v1_admin_space_inquiries_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/space-inquiries/{inquiry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Space Inquiry */
+        patch: operations["update_space_inquiry_api_v1_admin_space_inquiries__inquiry_id__patch"];
+        trace?: never;
+    };
     "/api/v1/admin/trials": {
         parameters: {
             query?: never;
@@ -3474,6 +3525,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/space-inquiries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Space Inquiry
+         * @description Public: ask for a B2B space pilot. No account, order or payment is created.
+         */
+        post: operations["submit_space_inquiry_api_v1_space_inquiries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/store/orders": {
         parameters: {
             query?: never;
@@ -4558,6 +4629,55 @@ export interface components {
             base_url?: string | null;
             /** Model */
             model?: string | null;
+        };
+        /** InquiryRequest */
+        InquiryRequest: {
+            /**
+             * City
+             * @default
+             */
+            city: string;
+            /** Company */
+            company: string;
+            /** Consent */
+            consent: boolean;
+            /** Contact Name */
+            contact_name: string;
+            /** Email */
+            email: string;
+            /**
+             * Market
+             * @default cn
+             * @enum {string}
+             */
+            market: "cn" | "na";
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /**
+             * Screens
+             * @default 1
+             */
+            screens: number;
+            /**
+             * Venue Type
+             * @default
+             */
+            venue_type: string;
+        };
+        /** InquiryUpdate */
+        InquiryUpdate: {
+            /** Notes */
+            notes?: string | null;
+            /** Status */
+            status?: ("new" | "contacted" | "qualified" | "won" | "lost") | null;
         };
         /** InviteRequest */
         InviteRequest: {
@@ -7892,6 +8012,93 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_space_inquiries_api_v1_admin_space_inquiries_get: {
+        parameters: {
+            query?: {
+                status?: ("new" | "contacted" | "qualified" | "won" | "lost") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_space_inquiries_api_v1_admin_space_inquiries_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    update_space_inquiry_api_v1_admin_space_inquiries__inquiry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inquiry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InquiryUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -12128,6 +12335,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_space_inquiry_api_v1_space_inquiries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InquiryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

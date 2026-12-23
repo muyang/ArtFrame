@@ -881,6 +881,30 @@ def m022_stripe_checkout(conn) -> None:
     add_column(conn, 'billing_orders', 'checkout_url', "TEXT NOT NULL DEFAULT ''")
 
 
+
+def m023_space_inquiries(conn) -> None:
+    """B2B venue inquiries before a space subscription exists."""
+    conn.script([f'''CREATE TABLE IF NOT EXISTS space_inquiries (
+          id TEXT PRIMARY KEY,
+          company TEXT NOT NULL,
+          contact_name TEXT NOT NULL,
+          email TEXT NOT NULL,
+          phone TEXT NOT NULL DEFAULT '',
+          city TEXT NOT NULL DEFAULT '',
+          market TEXT NOT NULL DEFAULT 'cn' CHECK(market IN ('cn','na')),
+          venue_type TEXT NOT NULL DEFAULT '',
+          screens INTEGER NOT NULL DEFAULT 1 CHECK(screens BETWEEN 1 AND 3),
+          message TEXT NOT NULL DEFAULT '',
+          consent_at {F} NOT NULL,
+          status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new','contacted','qualified','won','lost')),
+          notes TEXT NOT NULL DEFAULT '',
+          source TEXT NOT NULL DEFAULT 'website',
+          created_at {F} NOT NULL,
+          updated_at {F} NOT NULL)''',
+        'CREATE INDEX IF NOT EXISTS space_inquiries_by_created ON space_inquiries(created_at)',
+        'CREATE INDEX IF NOT EXISTS space_inquiries_by_status ON space_inquiries(status)'])
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -904,6 +928,7 @@ MIGRATIONS = [
     (20, 'pilot_invites', m020_pilot_invites),
     (21, 'billing_ledger', m021_billing_ledger),
     (22, 'stripe_checkout', m022_stripe_checkout),
+    (23, 'space_inquiries', m023_space_inquiries),
 ]
 
 

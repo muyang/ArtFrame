@@ -1511,6 +1511,116 @@
         "title": "ImageService",
         "type": "object"
       },
+      "InquiryRequest": {
+        "properties": {
+          "city": {
+            "default": "",
+            "maxLength": 80,
+            "title": "City",
+            "type": "string"
+          },
+          "company": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Company",
+            "type": "string"
+          },
+          "consent": {
+            "title": "Consent",
+            "type": "boolean"
+          },
+          "contact_name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Contact Name",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 160,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "market": {
+            "default": "cn",
+            "enum": [
+              "cn",
+              "na"
+            ],
+            "title": "Market",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Message",
+            "type": "string"
+          },
+          "phone": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Phone",
+            "type": "string"
+          },
+          "screens": {
+            "default": 1,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Screens",
+            "type": "integer"
+          },
+          "venue_type": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Venue Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company",
+          "contact_name",
+          "email",
+          "consent"
+        ],
+        "title": "InquiryRequest",
+        "type": "object"
+      },
+      "InquiryUpdate": {
+        "properties": {
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "contacted",
+                  "qualified",
+                  "won",
+                  "lost"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "InquiryUpdate",
+        "type": "object"
+      },
       "InviteRequest": {
         "properties": {
           "email": {
@@ -7378,6 +7488,139 @@
         ]
       }
     },
+    "/api/v1/admin/space-inquiries": {
+      "get": {
+        "operationId": "list_space_inquiries_api_v1_admin_space_inquiries_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "contacted",
+                    "qualified",
+                    "won",
+                    "lost"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Space Inquiries",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/space-inquiries.csv": {
+      "get": {
+        "operationId": "export_space_inquiries_api_v1_admin_space_inquiries_csv_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Export Space Inquiries",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/space-inquiries/{inquiry_id}": {
+      "patch": {
+        "operationId": "update_space_inquiry_api_v1_admin_space_inquiries__inquiry_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inquiry_id",
+            "required": true,
+            "schema": {
+              "title": "Inquiry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InquiryUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Space Inquiry",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
     "/api/v1/admin/trials": {
       "get": {
         "description": "People who asked to try a concept prototype, newest first.",
@@ -12990,6 +13233,46 @@
         "summary": "Showcase Media",
         "tags": [
           "Site"
+        ]
+      }
+    },
+    "/api/v1/space-inquiries": {
+      "post": {
+        "description": "Public: ask for a B2B space pilot. No account, order or payment is created.",
+        "operationId": "submit_space_inquiry_api_v1_space_inquiries_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InquiryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Space Inquiry",
+        "tags": [
+          "Spaces"
         ]
       }
     },

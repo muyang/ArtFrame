@@ -143,6 +143,7 @@ def test_the_administrator_runs_the_platform_and_nothing_else(client, tmp_path):
     ok(admin, '/admin/overview', '/admin/reviews', '/admin/catalog', '/admin/artists', '/admin/royalties', '/admin/royalties.csv', '/admin/orders',
        '/admin/orders.csv', '/admin/products', '/admin/website', '/admin/users', '/admin/workspaces', '/admin/announcements', '/admin/feedback',
        '/admin/settings', '/admin/audit', '/admin/memberships', '/admin/member-plans', '/admin/member-renewals', '/admin/collections',
+       '/admin/space-inquiries', '/admin/space-inquiries.csv',
        '/admin/agreement', '/admin/seo', '/admin/campaigns', '/ops/overview', '/ops/devices', '/ops/commands', '/ops/schedule-runs')
     overview = admin.get(f'{V1}/admin/overview').json()
     assert overview['pending_renewals'] == 1 and overview['members'] >= 2 and overview['members_expiring'] >= 1
