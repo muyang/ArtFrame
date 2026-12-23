@@ -238,6 +238,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/billing/orders/{order_id}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refund Order
+         * @description Full refund of a paid membership order, through Stripe when it was paid online.
+         *
+         *     The order is marked refunded and a refund transaction is appended. The membership days credited by the
+         *     order are removed by default; the administrator can keep them by clearing remove_membership_days. A manual
+         *     order is only recorded here - the platform does not move money for an offline payment.
+         */
+        post: operations["refund_order_api_v1_admin_billing_orders__order_id__refund_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/campaigns": {
         parameters: {
             query?: never;
@@ -4978,6 +5002,21 @@ export interface components {
              */
             q_zh: string;
         };
+        /** RefundRequest */
+        RefundRequest: {
+            /** Reason */
+            reason: string;
+            /**
+             * Reference
+             * @default
+             */
+            reference: string;
+            /**
+             * Remove Membership Days
+             * @default true
+             */
+            remove_membership_days: boolean;
+        };
         /** RegionRequest */
         RegionRequest: {
             /** Country */
@@ -6106,6 +6145,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    refund_order_api_v1_admin_billing_orders__order_id__refund_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

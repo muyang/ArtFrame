@@ -2362,6 +2362,32 @@
         "title": "QA",
         "type": "object"
       },
+      "RefundRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Reference",
+            "type": "string"
+          },
+          "remove_membership_days": {
+            "default": true,
+            "title": "Remove Membership Days",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "RefundRequest",
+        "type": "object"
+      },
       "RegionRequest": {
         "properties": {
           "country": {
@@ -4696,6 +4722,57 @@
           }
         },
         "summary": "Billing Orders Csv",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/orders/{order_id}/refund": {
+      "post": {
+        "description": "Full refund of a paid membership order, through Stripe when it was paid online.\n\nThe order is marked refunded and a refund transaction is appended. The membership days credited by the\norder are removed by default; the administrator can keep them by clearing remove_membership_days. A manual\norder is only recorded here - the platform does not move money for an offline payment.",
+        "operationId": "refund_order_api_v1_admin_billing_orders__order_id__refund_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refund Order",
         "tags": [
           "Admin portal"
         ]

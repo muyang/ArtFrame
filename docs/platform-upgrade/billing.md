@@ -1,7 +1,7 @@
 # Miowl 平台升级：统一收款账本（当前实现）
 
 日期：2026-12-23  
-状态：G0/G1 部分实现；Stripe Checkout 代码已接入但生产尚未配置密钥，退款尚未实现。
+状态：G0/G1 部分实现；Stripe Checkout 与全额退款代码已接入，生产尚未配置 Stripe 密钥，线下退款可用。
 
 ## 已实现
 
@@ -9,7 +9,7 @@
 - `billing_transactions`：订单下的实际收款/退款流水，可有多笔。
 - API 管理员确认会员续费成功后，自动写入一笔 `status=paid` 的会员订单和一笔 payment 流水；`UNIQUE(product, source_ref)` 防止同一续费被重复记账。
 - 迁移 `021_billing_ledger` 建表，并把迁移前已确认的会员续费回填到账本。
-- 后台“商店与销售 › 收款与账单”：查看已收款订单、累计实收、支付方式、来源引用，导出 CSV。
+- 后台“商店与销售 › 收款与账单”：查看已收款订单、累计实收、支付方式、来源引用，导出 CSV；已收款会员订单可发起全额退款。
 - 试点数据中的“已确认付款家庭/金额”改为从 `billing_orders` 读取，不再直接读 `member_renewals`。
 
 ## Stripe Checkout（代码已接入，未配置即关闭）
@@ -18,18 +18,27 @@
 - Webhook 地址：`POST /api/v1/billing/stripe/webhook`。Stripe 控制台添加 `checkout.session.completed`、`checkout.session.async_payment_succeeded` 和 `checkout.session.expired`。签名验证失败返回 400；未配置返回 503。
 - 会员页选择套餐时，若已配置则显示“在线支付”（Stripe Checkout），同时保留“线下转账申请”。在线支付入口是 `POST /api/v1/membership/checkout`。
 - 创建结账时先写 `pending` 订单，再创建 Stripe Checkout Session；Webhook 验证会话、金额和币种后，才把订单改为 `paid`、写入 payment 流水并延长会员。浏览器返回成功页不会直接授予天数。
-- 重复 Webhook 幂等；过期会话把仍为 pending 的订单改为 `cancelled`。会员页“支付记录”显示 pending / paid，可继续未完成的结账。
-- 当前没有退款接口、Stripe 客户门户、税务或自动续费；也没有空间和创作者 AI 的购买流程。`status` 与 `billing_transactions.kind` 已为退款预留。
+- 重复 Webhook 幂等；过期会话把仍为 pending 的订单改为 `cancelled`。会员页“支付记录”显示 pending / paid / cancelled / refunded，可继续未完成的结账。
+
+## 退款（全额，仅管理员）
+
+- 入口：后台“收款与账单”中已收款的会员订单 → “退款”。接口 `POST /api/v1/admin/billing/orders/{order_id}/refund`。
+- 只支持全额退款；每次退款写入一条 `kind=refund` 流水，订单改为 `refunded`，已收款统计随之剔除。
+- Stripe 订单会先在 Stripe 发起退款（以订单 id 为幂等键），成功后才是本地记账；Stripe 拒绝或未配置密钥时订单保持已收款。
+- 线下确认的订单只记录退款流水，不移动资金；管理员需要自行退回款项，可填退款参考号。
+- 默认同时从会员期限扣除该订单对应的天数；也可勾掉“扣除会员天数”保留权益。退款政策尚未经过法律审阅，当前动作只开放给管理员。
+- 尚无 Stripe 客户门户、税务、自动续费、部分退款和 Stripe 后台退款回调；也没有空间和创作者 AI 的购买流程。
 
 ## 下一步（等待外部输入）
 
-1. 把 Stripe 测试/生产密钥和 webhook secret 配到服务器，完成一笔测试支付和一次真实小额支付。
-2. 实现退款和会员天数冲回规则，写入 `kind=refund` 流水。
+1. 把 Stripe 测试/生产密钥和 webhook secret 配到服务器，完成一笔测试支付、一次真实小额支付和一次退款。
+2. 法律/财务确认正式退款期限和会员冲回规则，再决定是否对外公开。
 3. 为空间订阅和创作者 AI 套餐增加订单来源与权益授予。
-4. 在管理员财务页增加按产品、状态和日期的筛选、对账与收据邮件。
+4. 在管理员财务页增加按产品、状态和日期的筛选、对账、收据邮件，以及 Stripe 后台退款回调。
 
 ## 数据口径
 
 - 金额以最小货币单位存储（人民币为分）；同一订单可能跨币种记录。
 - 账本只记已发生和已确认的事实；pending 订单不计入实收。
-- 财务页目前只读；任何手工修改必须通过新的、有审计的接口，不在数据库里直接改。
+- 财务页的退款是唯一写操作，全部写入退款流水和审计日志；其他手工修改必须通过新的、有审计的接口，不在数据库里直接改。
+- 退款后会员扣回天数按订单实际天数处理；若订单本身已让会员过期，负调整会继续减少期限。

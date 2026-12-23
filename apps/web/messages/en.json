@@ -2838,5 +2838,20 @@
   "mbPaymentsEyebrow": "Payments",
   "mbPaymentsTitle": "Payment history",
   "mbPaymentsBody": "Confirmed membership payments and unfinished online checkouts.",
-  "mbContinuePayment": "Continue payment"
+  "mbContinuePayment": "Continue payment",
+  "billingRefund": "Refund",
+  "billingRefundTitle": "Refund {number}",
+  "billingRefundBody": "Full refund of the original order. A refund transaction is appended and the order is marked refunded.",
+  "billingRefundStripe": "Stripe will return the money to the original payment method; if Stripe rejects it, the order stays paid.",
+  "billingRefundManual": "This was an offline-confirmed order: the system records the refund, but you must return the money yourself.",
+  "billingRefundReason": "Refund reason",
+  "billingRefundReasonPlaceholder": "e.g. customer cancelled within the refund window",
+  "billingRefundReference": "Refund reference (optional)",
+  "billingRefundReferencePlaceholder": "e.g. bank refund reference",
+  "billingRefundRemoveDays": "Also remove the membership days credited by this order",
+  "billingRefundSubmit": "Confirm refund",
+  "billingRefundDone": "Refund recorded",
+  "order_not_paid": "Only paid orders can be refunded.",
+  "order_not_refundable": "This order cannot be refunded yet.",
+  "refund_reason_required": "Enter a refund reason."
 }

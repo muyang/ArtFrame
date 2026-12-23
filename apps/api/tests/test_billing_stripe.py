@@ -81,6 +81,23 @@ def test_stripe_checkout_and_signed_webhook_extend_membership_once(client, other
     assert client.post(f'{V1}/billing/stripe/webhook', **bad).status_code == 400
     assert other.get(f'{V1}/membership').json()['days_left'] == 30
 
+    refund_calls = []
+
+    def fake_refund(paid_order, amount):
+        refund_calls.append((paid_order['id'], amount))
+        return {'id': 're_test_1'}
+
+    monkeypatch.setattr(billing_stripe, 'refund_checkout', fake_refund)
+    before_refund = other.get(f'{V1}/membership').json()['member_until']
+    refunded = client.post(f"{V1}/admin/billing/orders/{order['order_id']}/refund",
+                           json={'reason': 'Customer requested', 'remove_membership_days': True})
+    assert refunded.status_code == 200, refunded.text
+    assert refund_calls == [(order['order_id'], 4900)]
+    assert refunded.json()['order']['status'] == 'refunded'
+    assert other.get(f'{V1}/membership').json()['member_until'] < before_refund
+    assert client.get(f'{V1}/admin/billing/orders').json()['items'][0]['status'] == 'refunded'
+    assert client.get(f'{V1}/admin/billing/orders').json()['totals'] == []
+
 
 def test_failed_checkout_provider_marks_order_cancelled(client, other, monkeypatch):
     monkeypatch.setenv('ARTFRAME_STRIPE_SECRET_KEY', SECRET)

@@ -1,4 +1,4 @@
-"""The membership payment ledger: confirmed renewals appear once in the admin billing view."""
+"""The membership payment ledger: payments, refunds and the admin billing view."""
 from conftest import CSRF
 from test_portals import V1
 
@@ -28,3 +28,40 @@ def test_a_rejected_membership_request_is_not_in_the_ledger(client, other):
     request = other.post(f'{V1}/membership/renewals', json={'plan_id': 'plan_month', 'note': 'Unpaid'}).json()
     assert client.post(f"{V1}/admin/member-renewals/{request['id']}/reject", json={'admin_note': 'Not received'}).status_code == 200
     assert client.get(f'{V1}/admin/billing/orders').json()['total'] == 0
+
+
+def test_refund_records_a_manual_refund_and_removes_membership_days(client, other, monkeypatch):
+    monkeypatch.delenv('ARTFRAME_STRIPE_SECRET_KEY', raising=False)
+    monkeypatch.delenv('ARTFRAME_STRIPE_WEBHOOK_SECRET', raising=False)
+    request = other.post(f'{V1}/membership/renewals', json={'plan_id': 'plan_month'}).json()
+    assert client.post(f"{V1}/admin/member-renewals/{request['id']}/confirm", json={'payment_reference': 'PAY-REF'}).status_code == 200
+    order = client.get(f'{V1}/admin/billing/orders').json()['items'][0]
+    before = other.get(f'{V1}/membership').json()['member_until']
+    response = client.post(f"{V1}/admin/billing/orders/{order['id']}/refund",
+                           json={'reason': 'Customer requested', 'reference': 'BANK-OUT-9', 'remove_membership_days': True})
+    assert response.status_code == 200, response.text
+    assert response.json()['order']['status'] == 'refunded' and response.json()['days_removed'] == 30
+    assert other.get(f'{V1}/membership').json()['member_until'] < before
+    assert other.get(f'{V1}/membership').json()['orders'][0]['status'] == 'refunded'
+    assert client.get(f'{V1}/admin/billing/orders').json()['totals'] == []
+    from apps.api.app import main
+    with main.db() as conn:
+        rows = conn.execute('SELECT kind, provider_ref, note FROM billing_transactions WHERE order_id=? ORDER BY created_at',
+                            (order['id'],)).fetchall()
+    assert [r['kind'] for r in rows] == ['payment', 'refund']
+    assert rows[1]['provider_ref'] == 'BANK-OUT-9' and rows[1]['note'] == 'Customer requested'
+    assert client.post(f"{V1}/admin/billing/orders/{order['id']}/refund", json={'reason': 'Again'}).status_code == 409
+
+
+def test_refund_can_keep_the_membership_days(client, other, monkeypatch):
+    monkeypatch.delenv('ARTFRAME_STRIPE_SECRET_KEY', raising=False)
+    monkeypatch.delenv('ARTFRAME_STRIPE_WEBHOOK_SECRET', raising=False)
+    request = other.post(f'{V1}/membership/renewals', json={'plan_id': 'plan_month'}).json()
+    assert client.post(f"{V1}/admin/member-renewals/{request['id']}/confirm", json={'payment_reference': 'PAY-REF'}).status_code == 200
+    order = client.get(f'{V1}/admin/billing/orders').json()['items'][0]
+    before = other.get(f'{V1}/membership').json()['member_until']
+    response = client.post(f"{V1}/admin/billing/orders/{order['id']}/refund",
+                           json={'reason': 'Goodwill', 'remove_membership_days': False})
+    assert response.status_code == 200 and response.json()['days_removed'] == 0
+    assert other.get(f'{V1}/membership').json()['member_until'] == before
+    assert client.get(f'{V1}/admin/billing/orders').json()['items'][0]['status'] == 'refunded'

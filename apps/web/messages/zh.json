@@ -2838,5 +2838,20 @@
   "mbPaymentsEyebrow": "付款",
   "mbPaymentsTitle": "支付记录",
   "mbPaymentsBody": "已确认的会员付款，以及尚未完成的在线结账。",
-  "mbContinuePayment": "继续支付"
+  "mbContinuePayment": "继续支付",
+  "billingRefund": "退款",
+  "billingRefundTitle": "退款 {number}",
+  "billingRefundBody": "按原订单全额退款。提交后会追加退款流水并把订单标记为已退款。",
+  "billingRefundStripe": "Stripe 会把款项退回原支付方式；若 Stripe 拒绝，订单会保持已收款。",
+  "billingRefundManual": "这是线下确认的订单：系统只记录退款流水，实际退款需要你自行完成。",
+  "billingRefundReason": "退款原因",
+  "billingRefundReasonPlaceholder": "例如：客户在退款期内取消",
+  "billingRefundReference": "退款参考号（可选）",
+  "billingRefundReferencePlaceholder": "例如银行退款流水号",
+  "billingRefundRemoveDays": "同时扣除该订单赠送的会员天数",
+  "billingRefundSubmit": "确认退款",
+  "billingRefundDone": "退款已记录",
+  "order_not_paid": "只有已收款订单可以退款。",
+  "order_not_refundable": "该订单目前不支持退款。",
+  "refund_reason_required": "请填写退款原因。"
 }

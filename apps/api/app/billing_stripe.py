@@ -1,4 +1,4 @@
-"""Minimal Stripe Checkout adapter: create a one-time session and verify webhook signatures.
+"""Minimal Stripe adapter: create one-time Checkout Sessions, verify webhook signatures and issue full refunds.
 
 Only the Checkout Sessions creation and signature verification are implemented here. Keys come from the
 process environment; nothing is stored in the database or returned to browsers. The API process is a
@@ -11,7 +11,6 @@ import hashlib
 import hmac
 import json
 import os
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,14 +49,14 @@ def return_base() -> str:
     return origins[0].rstrip('/') if origins else ''
 
 
-def _post(path: str, fields: dict, key: str) -> dict:
-    body = urllib.parse.urlencode(fields).encode()
-    request = urllib.request.Request(API + path, data=body, method='POST', headers={
-        'Authorization': 'Bearer ' + key,
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Idempotency-Key': 'miowl-' + str(fields.get('metadata[order_id]', 'checkout')),
-        'User-Agent': 'Miowl/1.0',
-    })
+def _request(method: str, path: str, fields: dict | None, key: str, idempotency_key: str = '') -> dict:
+    data = urllib.parse.urlencode(fields).encode() if fields is not None else None
+    headers = {'Authorization': 'Bearer ' + key, 'User-Agent': 'Miowl/1.0'}
+    if data is not None:
+        headers['Content-Type'] = 'application/x-www-form-urlencoded'
+    if idempotency_key:
+        headers['Idempotency-Key'] = idempotency_key
+    request = urllib.request.Request(API + path, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             return json.loads(response.read().decode())
@@ -70,6 +69,14 @@ def _post(path: str, fields: dict, key: str) -> dict:
         raise StripeError('billing_provider_rejected', detail[:300])
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         raise StripeError('billing_unavailable', str(error)[:200])
+
+
+def _post(path: str, fields: dict, key: str) -> dict:
+    return _request('POST', path, fields, key, 'miowl-' + str(fields.get('metadata[order_id]', 'checkout')))
+
+
+def _get(path: str, key: str) -> dict:
+    return _request('GET', path, None, key)
 
 
 def create_checkout(order, plan: dict, locale: str, customer_email: str = '') -> dict:
@@ -103,6 +110,31 @@ def create_checkout(order, plan: dict, locale: str, customer_email: str = '') ->
     if not response.get('id') or not response.get('url'):
         raise StripeError('billing_provider_rejected', 'missing checkout url')
     return {'id': response['id'], 'url': response['url'], 'expires_at': response.get('expires_at')}
+
+
+def refund_checkout(order, amount_cents: int | None = None) -> dict:
+    """Full refund of a paid Checkout Session through Stripe, idempotently per Miowl order."""
+    key = secret_key()
+    if not key:
+        raise StripeError('billing_not_configured')
+    session_id = order['checkout_session'] or order['provider_ref'] or ''
+    if not session_id:
+        raise StripeError('billing_provider_rejected', 'missing checkout session')
+    session = _get('/checkout/sessions/' + urllib.parse.quote(session_id, safe=''), key)
+    payment_intent = session.get('payment_intent')
+    if not payment_intent:
+        raise StripeError('billing_provider_rejected', 'missing payment intent')
+    fields = {
+        'payment_intent': str(payment_intent),
+        'amount': str(int(amount_cents if amount_cents is not None else order['amount_cents'])),
+        'metadata[order_id]': order['id'],
+        'metadata[order_number]': order['number'],
+        'metadata[miowl_refund]': 'full',
+    }
+    response = _request('POST', '/refunds', fields, key, 'miowl-refund-' + order['id'])
+    if not response.get('id'):
+        raise StripeError('billing_provider_rejected', 'missing refund id')
+    return response
 
 
 def verify_webhook(payload: bytes, header: str, secret: str = '', now: float | None = None) -> None:

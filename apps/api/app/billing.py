@@ -15,6 +15,7 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 
 from . import main as core
 from . import billing_stripe
@@ -152,6 +153,84 @@ async def stripe_webhook(request: Request):
         audit(conn, order['owner_id'], None, 'billing.membership_paid', order['number'],
               {'order': order_id, 'session': session_id, 'days': days, 'amount_cents': order['amount_cents']})
     return {'received': True}
+
+
+class RefundRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+    reference: str = Field(default='', max_length=120)
+    remove_membership_days: bool = True
+
+
+def _refundable_membership_days(order) -> int:
+    try:
+        return int(json.loads(order['metadata'] or '{}').get('days') or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+@admin.post('/billing/orders/{order_id}/refund')
+def refund_order(order_id: str, req: RefundRequest, ctx: Ctx = Depends(platform_admin)):
+    """Full refund of a paid membership order, through Stripe when it was paid online.
+
+    The order is marked refunded and a refund transaction is appended. The membership days credited by the
+    order are removed by default; the administrator can keep them by clearing remove_membership_days. A manual
+    order is only recorded here - the platform does not move money for an offline payment.
+    """
+    reason = req.reason.strip()
+    if not reason:
+        raise HTTPException(422, 'refund_reason_required')
+    reference = req.reference.strip()
+    now = time.time()
+    with core.db() as conn:
+        order = conn.execute(ORDER_SQL + ' WHERE o.id=?', (order_id,)).fetchone()
+    if not order:
+        raise HTTPException(404, 'order_not_found')
+    if order['status'] != 'paid':
+        raise HTTPException(409, 'order_not_paid')
+    if order['product'] != 'membership' or order['provider'] not in ('stripe', 'manual'):
+        raise HTTPException(409, 'order_not_refundable')
+    days = _refundable_membership_days(order)
+    if req.remove_membership_days and days <= 0:
+        raise HTTPException(409, 'order_not_refundable')
+    refund_reference = reference
+    if order['provider'] == 'stripe':
+        if not billing_stripe.secret_key():
+            raise HTTPException(503, 'billing_not_configured')
+        try:
+            refund = billing_stripe.refund_checkout(order, order['amount_cents'])
+        except billing_stripe.StripeError as error:
+            raise HTTPException(503, error.code)
+        refund_reference = str(refund.get('id') or '')
+    with core.db() as conn:
+        conn.begin_immediate()
+        current = conn.execute('SELECT * FROM billing_orders WHERE id=?', (order_id,)).fetchone()
+        if not current:
+            raise HTTPException(404, 'order_not_found')
+        if current['status'] != 'paid':
+            raise HTTPException(409, 'order_not_paid')
+        days = _refundable_membership_days(current)
+        removed = False
+        if req.remove_membership_days and days > 0 and current['owner_type'] == 'workspace':
+            member = conn.execute('SELECT member_until FROM workspaces WHERE id=?', (current['owner_id'],)).fetchone()
+            if member and member['member_until'] is not None:
+                from . import membership
+                membership.extend(conn, current['owner_id'], 'adjustment', -days, reference=current['number'],
+                                  note='Refund: ' + reason, actor=ctx.user_id, now=now)
+                removed = True
+        conn.execute("UPDATE billing_orders SET status='refunded', refunded_at=?, checkout_url='' WHERE id=?",
+                     (now, order_id))
+        conn.execute('''INSERT INTO billing_transactions(id,order_id,kind,amount_cents,currency,provider,provider_ref,status,note,created_by,created_at)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
+                     ('bt_' + secrets.token_hex(10), order_id, 'refund', current['amount_cents'], current['currency'],
+                      current['provider'], refund_reference, 'succeeded', reason, ctx.user_id, now))
+        platform_record(ctx, 'billing.order_refunded', current['number'],
+                        {'order': order_id, 'amount_cents': current['amount_cents'], 'provider': current['provider'],
+                         'refund_reference': refund_reference, 'days_removed': days if removed else 0,
+                         'reason': reason}, conn=conn)
+    updated = None
+    with core.db() as conn:
+        updated = conn.execute(ORDER_SQL + ' WHERE o.id=?', (order_id,)).fetchone()
+    return {'order': order_out(updated), 'days_removed': days if removed else 0}
 
 
 @admin.get('/billing/orders')

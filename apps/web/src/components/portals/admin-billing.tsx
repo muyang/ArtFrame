@@ -4,6 +4,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {Download} from 'lucide-react';
 import {api, downloadFile, errorKey, formatTime} from '@/lib/api';
+import Modal from '../modal';
 import {Kpi} from '../shell/ui';
 
 type Order = {id: string; number: string; owner_type: string; owner_id: string; product: string; source_ref: string;
@@ -15,6 +16,7 @@ export function BillingPanel({onNotice}: {onNotice: (k: string) => void}) {
   const t = useTranslations();
   const locale = useLocale();
   const [data, setData] = useState<Billing | null>(null);
+  const [refunding, setRefunding] = useState<Order | null>(null);
   const load = useCallback(async () => {
     try {setData(await api<Billing>('/api/admin/billing/orders'));} catch (e) {onNotice(errorKey(e));}
   }, [onNotice]);
@@ -44,8 +46,36 @@ export function BillingPanel({onNotice}: {onNotice: (k: string) => void}) {
           <span>{row.owner_name || row.owner_id}</span>
           <span className="num"><strong>{money(row.amount_cents, row.currency)}</strong></span>
           <span>{t(`billingProvider_${row.provider}`)}<small>{row.provider_ref}</small></span>
-          <span><span className={`tag ${row.status === 'paid' ? 'tag-approved' : row.status === 'pending' ? 'tag-pending' : row.status === 'refunded' ? 'tag-bad' : 'tag-muted'}`}>{t(`billingStatus_${row.status}`)}</span></span>
+          <span><span className={`tag ${row.status === 'paid' ? 'tag-approved' : row.status === 'pending' ? 'tag-pending' : row.status === 'refunded' ? 'tag-bad' : 'tag-muted'}`}>{t(`billingStatus_${row.status}`)}</span>{row.status === 'paid' && row.product === 'membership' && <button type="button" className="button small billing-refund-button" onClick={() => setRefunding(row)}>{t('billingRefund')}</button>}</span>
         </div>)}
     </div>
+    {refunding && <RefundDialog order={refunding} onClose={() => setRefunding(null)} onDone={async () => {setRefunding(null); await load();}} onNotice={onNotice}/>}
   </section>;
+}
+
+function RefundDialog({order, onClose, onDone, onNotice}: {order: Order; onClose: () => void; onDone: () => Promise<void>; onNotice: (k: string) => void}) {
+  const t = useTranslations();
+  const [reason, setReason] = useState('');
+  const [reference, setReference] = useState('');
+  const [removeDays, setRemoveDays] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function submit(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      await api(`/api/admin/billing/orders/${order.id}/refund`, {reason: reason.trim(), reference: reference.trim(), remove_membership_days: removeDays});
+      onNotice('billingRefundDone'); await onDone();
+    } catch (e) {setError(errorKey(e)); setBusy(false);}
+  }
+  return <Modal title={t('billingRefundTitle', {number: order.number})} onClose={() => !busy && onClose()}>
+    <form className="field-grid" onSubmit={submit}>
+      <p className="dialog-copy">{t('billingRefundBody')}</p>
+      <p className="help-text">{order.provider === 'stripe' ? t('billingRefundStripe') : t('billingRefundManual')}</p>
+      <label className="field-label">{t('billingRefundReason')}<textarea rows={3} maxLength={500} required value={reason} onChange={e => setReason(e.target.value)} placeholder={t('billingRefundReasonPlaceholder')}/></label>
+      {order.provider === 'manual' && <label className="field-label">{t('billingRefundReference')}<input maxLength={120} value={reference} onChange={e => setReference(e.target.value)} placeholder={t('billingRefundReferencePlaceholder')}/></label>}
+      {order.product === 'membership' && <label className="check-row"><input type="checkbox" checked={removeDays} onChange={e => setRemoveDays(e.target.checked)}/>{t('billingRefundRemoveDays')}</label>}
+      {error && <p className="form-error" role="alert">{t(t.has(error) ? error : 'requestError')}</p>}
+      <div className="modal-actions"><button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button><button type="submit" className="button primary" disabled={busy}>{t(busy ? 'sending' : 'billingRefundSubmit')}</button></div>
+    </form>
+  </Modal>;
 }

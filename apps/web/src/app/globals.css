@@ -113,6 +113,7 @@
 .pilot-breakdowns h3{font-size:14px;margin:0 0 8px}
 .pilot-row{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--rule-2);font-size:13px;color:var(--soft)}
 .pilot-row strong{color:var(--ink-2);font-variant-numeric:tabular-nums}
+.billing-refund-button{margin-left:8px;padding:4px 9px;font-size:12px;border-radius:7px}
 .audit-row{display:grid;grid-template-columns:minmax(150px,auto) minmax(0,1fr) minmax(0,auto) auto}
 .audit-row code{margin-left:0}
 .audit-row code{font-size:12px}
