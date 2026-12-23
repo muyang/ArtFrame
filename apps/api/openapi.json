@@ -6609,6 +6609,26 @@
         ]
       }
     },
+    "/api/v1/admin/pilot/summary": {
+      "get": {
+        "description": "What the first cohort has done so far, from the modules that exist today.\n\nPayments, spaces and paid AI plans will add their counts after those modules ship; until then this\nendpoint deliberately reports only invitation, home, content and hardware-lead facts.",
+        "operationId": "pilot_summary_api_v1_admin_pilot_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pilot Summary",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
     "/api/v1/admin/products": {
       "get": {
         "description": "Every product, hidden ones included, with how many orders each has had.",

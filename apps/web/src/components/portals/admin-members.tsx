@@ -12,7 +12,7 @@ import {Ban, Check, ChevronRight, Plus, Save, Search, Trash2} from 'lucide-react
 import {api, errorKey, formatMoney, formatTime, MembershipState} from '@/lib/api';
 import {Drawer, Kpi, Pager, useDebounced} from '../shell/ui';
 import {formatDay} from '../shell/gallery';
-import {PilotInvitesPanel} from './admin-pilot';
+import {PilotInvitesPanel, PilotSummary} from './admin-pilot';
 
 type RenewalStatus = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
 type Renewal = {id: string; number: string; workspace_id: string; plan_name_zh: string; plan_name_en: string; days: number; price_cents: number; status: RenewalStatus;
@@ -43,7 +43,7 @@ export function MembersPanel({pending, ...shared}: Shared & {pending: number}) {
     {view === 'renewals' && <RenewalQueue {...shared}/>}
     {view === 'members' && <MemberList {...shared}/>}
     {view === 'plans' && <PlanList onNotice={shared.onNotice}/>}
-    {view === 'pilot' && <PilotInvitesPanel onNotice={shared.onNotice}/>}
+    {view === 'pilot' && <><PilotSummary onNotice={shared.onNotice}/><PilotInvitesPanel onNotice={shared.onNotice}/></>}
   </section>;
 }
 

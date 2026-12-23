@@ -3,8 +3,9 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {Copy, MailPlus, Trash2} from 'lucide-react';
-import {api, errorKey, formatTime} from '@/lib/api';
+import {api, errorKey, formatMoney, formatTime} from '@/lib/api';
 import {useSites} from '@/lib/site';
+import {Kpi} from '../shell/ui';
 
 type InviteStatus = 'pending' | 'accepted' | 'expired' | 'revoked';
 type PilotInvite = {id: string; email: string; name: string; city: 'shanghai' | 'hangzhou'; cohort_days: number; note: string;
@@ -76,5 +77,45 @@ export function PilotInvitesPanel({onNotice}: {onNotice: (k: string) => void}) {
         <span className={`tag ${TAG[item.status]}`}>{t(`amPilotStatus_${item.status}`)}</span>
         {item.status === 'pending' && <button className="icon-button" disabled={busy} aria-label={t('amPilotRevoke')} title={t('amPilotRevoke')} onClick={() => void revoke(item)}><Trash2 size={17}/></button>}
       </div>)}</div>}
+  </section>;
+}
+
+
+type Summary = {
+  generated_at: number;
+  invites: {total: number; accepted: number; pending: number; expired: number; revoked: number;
+    by_city: {city: string; total: number; accepted: number}[]; by_cohort: {days: number; total: number; accepted: number}[]};
+  homes: {accepted: number; active_members: number; first_play: number; active_7d: number; paid: number; paid_cents: number};
+  content: {artists: number; published: number; pending_review: number};
+  hardware: {trial_registrations: number};
+};
+
+/** The first-cohort cockpit. It shows only modules that exist; missing modules are named rather than faked as zero. */
+export function PilotSummary({onNotice}: {onNotice: (k: string) => void}) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const [data, setData] = useState<Summary | null>(null);
+  const load = useCallback(async () => {
+    try {setData(await api<Summary>('/api/admin/pilot/summary'));} catch (e) {onNotice(errorKey(e));}
+  }, [onNotice]);
+  useEffect(() => {void load();}, [load]);
+  if (!data) return <section className="team-section"><p className="muted">{t('loading')}</p></section>;
+  const {invites, homes, content, hardware} = data;
+  const accepted = (row: {accepted: number; total: number}) => t('amPilotAcceptedOf', {accepted: row.accepted, total: row.total});
+  return <section className="team-section">
+    <div className="section-heading"><div><h2>{t('amPilotOverviewTitle')}</h2><p>{t('amPilotOverviewHint')}</p></div></div>
+    <section className="kpi-grid">
+      <Kpi label={t('amPilotMetric_invites')} value={invites.accepted} sub={t('amPilotInviteSub', {pending: invites.pending, total: invites.total})}/>
+      <Kpi label={t('amPilotMetric_active')} value={homes.active_members} sub={t('amPilotActiveSub', {accepted: homes.accepted})}/>
+      <Kpi label={t('amPilotMetric_firstPlay')} value={homes.first_play} sub={t('amPilotFirstPlaySub')}/>
+      <Kpi label={t('amPilotMetric_active7')} value={homes.active_7d} sub={t('amPilotActive7Sub')}/>
+      <Kpi label={t('amPilotMetric_paid')} value={homes.paid} sub={t('amPilotPaidSub', {amount: formatMoney(locale, homes.paid_cents)})}/>
+      <Kpi label={t('amPilotMetric_content')} value={`${content.artists} / ${content.published}`} sub={t('amPilotContentSub', {pending: content.pending_review})}/>
+      <Kpi label={t('amPilotMetric_hardware')} value={hardware.trial_registrations} sub={t('amPilotHardwareSub')}/>
+    </section>
+    <div className="pilot-breakdowns">
+      <div><h3>{t('amPilotByCity')}</h3>{invites.by_city.map(row => <div key={row.city} className="pilot-row"><span>{t(`pilotCity_${row.city}`)}</span><strong>{accepted(row)}</strong></div>)}</div>
+      <div><h3>{t('amPilotByCohort')}</h3>{invites.by_cohort.map(row => <div key={row.days} className="pilot-row"><span>{t('amDays', {days: row.days})}</span><strong>{accepted(row)}</strong></div>)}</div>
+    </div>
   </section>;
 }

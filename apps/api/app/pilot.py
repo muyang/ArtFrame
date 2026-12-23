@@ -159,6 +159,63 @@ def list_invites(limit: int = 200, ctx: Ctx = Depends(platform_admin)):
     return {'items': [invite_out(r) for r in rows]}
 
 
+@admin.get('/pilot/summary')
+def pilot_summary(ctx: Ctx = Depends(platform_admin)):
+    """What the first cohort has done so far, from the modules that exist today.
+
+    Payments, spaces and paid AI plans will add their counts after those modules ship; until then this
+    endpoint deliberately reports only invitation, home, content and hardware-lead facts.
+    """
+    now = time.time()
+    with core.db() as conn:
+        def count(sql: str, *params) -> int:
+            return int(conn.execute(sql, params).fetchone()[0] or 0)
+
+        invites = count('SELECT COUNT(*) FROM pilot_invites')
+        accepted = count('SELECT COUNT(*) FROM pilot_invites WHERE accepted_at IS NOT NULL')
+        pending = count('SELECT COUNT(*) FROM pilot_invites WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?', now)
+        expired = count('SELECT COUNT(*) FROM pilot_invites WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at<=?', now)
+        revoked = count('SELECT COUNT(*) FROM pilot_invites WHERE revoked_at IS NOT NULL')
+        by_city = [{'city': r['city'], 'total': int(r['total']), 'accepted': int(r['accepted'])}
+                   for r in conn.execute('''SELECT city, COUNT(*) AS total,
+                                                   SUM(CASE WHEN accepted_at IS NOT NULL THEN 1 ELSE 0 END) AS accepted
+                                            FROM pilot_invites GROUP BY city ORDER BY city''')]
+        by_cohort = [{'days': int(r['cohort_days']), 'total': int(r['total']), 'accepted': int(r['accepted'])}
+                     for r in conn.execute('''SELECT cohort_days, COUNT(*) AS total,
+                                                     SUM(CASE WHEN accepted_at IS NOT NULL THEN 1 ELSE 0 END) AS accepted
+                                              FROM pilot_invites GROUP BY cohort_days ORDER BY cohort_days''')]
+        homes = count('SELECT COUNT(DISTINCT accepted_workspace_id) FROM pilot_invites WHERE accepted_workspace_id IS NOT NULL')
+        accepted_ids = [r['accepted_workspace_id'] for r in conn.execute(
+            'SELECT DISTINCT accepted_workspace_id FROM pilot_invites WHERE accepted_workspace_id IS NOT NULL')]
+        active_members = sum(1 for workspace_id in accepted_ids if membership.entitled(conn, workspace_id, now))
+        first_play = count('''SELECT COUNT(DISTINCT i.accepted_workspace_id)
+                              FROM pilot_invites i JOIN devices d ON d.workspace_id=i.accepted_workspace_id
+                              JOIN playback_events e ON e.device_id=d.id
+                              WHERE i.accepted_workspace_id IS NOT NULL AND e.continues=0''')
+        active_7d = count('''SELECT COUNT(DISTINCT i.accepted_workspace_id)
+                             FROM pilot_invites i JOIN devices d ON d.workspace_id=i.accepted_workspace_id
+                             JOIN playback_events e ON e.device_id=d.id
+                             WHERE i.accepted_workspace_id IS NOT NULL AND e.continues=0
+                               AND COALESCE(e.played_at, e.received_at)>=?''', now - 7 * 86400)
+        paid = conn.execute('''SELECT COUNT(DISTINCT r.workspace_id) AS homes, COALESCE(SUM(r.price_cents),0) AS cents
+                               FROM member_renewals r
+                               WHERE r.status='confirmed'
+                                 AND r.workspace_id IN (SELECT accepted_workspace_id FROM pilot_invites WHERE accepted_workspace_id IS NOT NULL)''').fetchone()
+        artists = count("SELECT COUNT(DISTINCT artist_user_id) FROM artworks WHERE source='artist' AND catalog_status='approved'")
+        published = count("SELECT COUNT(*) FROM artworks WHERE source='artist' AND catalog_status='approved'")
+        pending_works = count("SELECT COUNT(*) FROM artworks WHERE source='artist' AND catalog_status='pending'")
+        hardware = count('SELECT COUNT(DISTINCT email) FROM store_trials')
+    return {
+        'generated_at': now,
+        'invites': {'total': invites, 'accepted': accepted, 'pending': pending, 'expired': expired, 'revoked': revoked,
+                    'by_city': by_city, 'by_cohort': by_cohort},
+        'homes': {'accepted': homes, 'active_members': active_members, 'first_play': first_play,
+                  'active_7d': active_7d, 'paid': int(paid['homes']), 'paid_cents': int(paid['cents'])},
+        'content': {'artists': artists, 'published': published, 'pending_review': pending_works},
+        'hardware': {'trial_registrations': hardware},
+    }
+
+
 @admin.post('/pilot-invites', status_code=201)
 def create_invite(req: PilotInviteRequest, ctx: Ctx = Depends(platform_admin)):
     email = normalize_email(req.email)

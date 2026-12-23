@@ -109,12 +109,16 @@
 .invite-link{margin-top:16px;padding:16px;background:#eff5ee;border-radius:10px;display:grid;gap:10px;font-size:13px;color:#587169}
 .invite-link code{word-break:break-all;background:#fff;border:1px solid #dde4dc;border-radius:8px;padding:9px 11px;font-size:12px}
 .invite-link .button{justify-self:start}
+.pilot-breakdowns{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:20px}
+.pilot-breakdowns h3{font-size:14px;margin:0 0 8px}
+.pilot-row{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--rule-2);font-size:13px;color:var(--soft)}
+.pilot-row strong{color:var(--ink-2);font-variant-numeric:tabular-nums}
 .audit-row{display:grid;grid-template-columns:minmax(150px,auto) minmax(0,1fr) minmax(0,auto) auto}
 .audit-row code{margin-left:0}
 .audit-row code{font-size:12px}
 .audit-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 @media (max-width:850px){.workspace-switch{display:none}}
-@media (max-width:700px){.team-invite{flex-direction:column;align-items:stretch}.audit-row{grid-template-columns:1fr}}
+@media (max-width:700px){.team-invite{flex-direction:column;align-items:stretch}.audit-row{grid-template-columns:1fr}.pilot-breakdowns{grid-template-columns:1fr}}
 /* Portals: chooser, artist studio, website admin, operations. */
 .portal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;margin:22px 0}
 .portal-card{display:flex;flex-direction:column;gap:8px;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);text-decoration:none;transition:border-color .15s,box-shadow .15s}

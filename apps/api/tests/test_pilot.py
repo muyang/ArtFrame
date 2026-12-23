@@ -83,3 +83,21 @@ def test_invites_expire_revoke_and_are_admin_only(client):
     assert artist.post(f'{V1}/admin/pilot-invites', json=INVITE).status_code in (401, 403)
     # Public preview accepts an unknown token as any other invalid invitation.
     assert new_visitor().get(f'{V1}/pilot/invites/not-a-token').json()['detail'] == 'invitation_not_found'
+
+
+def test_pilot_summary_reports_only_existing_modules(client):
+    first = client.post(f'{V1}/admin/pilot-invites', json=INVITE).json()
+    client.post(f'{V1}/admin/pilot-invites', json={**INVITE, 'email': 'waiting@example.com', 'city': 'hangzhou', 'cohort_days': 90})
+    visitor = new_visitor()
+    assert visitor.post(f"{V1}/pilot/invites/{first['token']}/accept", json={'name': 'Wang Fang', 'password': PASSWORD}).status_code == 201
+    assert visitor.post(f'{V1}/store/trials', json={'product_id': 'fr_156', 'name': 'Wang Fang', 'email': 'pilot@example.com'}).status_code == 201
+    summary = client.get(f'{V1}/admin/pilot/summary').json()
+    assert summary['invites']['total'] == 2 and summary['invites']['accepted'] == 1 and summary['invites']['pending'] == 1
+    assert summary['invites']['by_city'] == [{'city': 'hangzhou', 'total': 1, 'accepted': 0}, {'city': 'shanghai', 'total': 1, 'accepted': 1}]
+    assert summary['invites']['by_cohort'] == [{'days': 30, 'total': 1, 'accepted': 1}, {'days': 90, 'total': 1, 'accepted': 0}]
+    assert summary['homes']['accepted'] == 1 and summary['homes']['active_members'] == 1
+    assert summary['homes']['first_play'] == 0
+    assert summary['homes']['paid'] == 0 and summary['homes']['paid_cents'] == 0
+    assert summary['hardware']['trial_registrations'] == 1
+    assert summary['content']['artists'] == 0 and summary['content']['published'] == 0
+    assert artist_client('not-admin-summary@example.com').get(f'{V1}/admin/pilot/summary').status_code in (401, 403)
