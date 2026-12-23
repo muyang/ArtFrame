@@ -1406,6 +1406,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/trials/{trial_id}/preorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Review Preorder
+         * @description Qualify a future-purchase intent for the hardware target. Only qualified units count in the pilot summary.
+         */
+        patch: operations["review_preorder_api_v1_admin_trials__trial_id__preorder_patch"];
+        trace?: never;
+    };
     "/api/v1/admin/users": {
         parameters: {
             query?: never;
@@ -5209,6 +5229,19 @@ export interface components {
              */
             tax_percent: number;
         };
+        /** PreorderReview */
+        PreorderReview: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "qualified" | "excluded";
+        };
         /** ProductRequest */
         ProductRequest: {
             /**
@@ -8802,6 +8835,7 @@ export interface operations {
             query?: {
                 q?: string;
                 preorder?: boolean | null;
+                preorder_status?: ("new" | "qualified" | "excluded") | null;
                 limit?: number;
                 offset?: number;
             };
@@ -8836,12 +8870,48 @@ export interface operations {
             query?: {
                 q?: string;
                 preorder?: boolean | null;
+                preorder_status?: ("new" | "qualified" | "excluded") | null;
             };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_preorder_api_v1_admin_trials__trial_id__preorder_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trial_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreorderReview"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

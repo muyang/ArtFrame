@@ -1,4 +1,5 @@
 """Hardware preorder intent on concept trial registrations: no payment, order or reservation."""
+from apps.api.app import main
 from test_portals import V1
 
 BASE = {'product_id': 'fr_156', 'name': 'Wang Fang', 'email': 'wang@example.com', 'phone': '+86 138-0000-1234',
@@ -26,7 +27,8 @@ def test_a_preorder_intent_records_price_acceptance_but_creates_no_order(client)
     csv = client.get(f'{V1}/admin/trials.csv', params={'preorder': 'true'}).text
     assert 'preorder' in csv and '399.00' in csv and 'USD' in csv and 'Q2 2027' in csv and 'plain@example.com' not in csv
     summary = client.get(f'{V1}/admin/pilot/summary').json()['hardware']
-    assert summary == {'trial_registrations': 2, 'preorder_leads': 1, 'preorder_units': 2}
+    assert summary == {'trial_registrations': 2, 'preorder_leads': 1, 'preorder_units': 0, 'preorder_pending_units': 2,
+                       'preorder_excluded_units': 0}
 
 
 def test_preorder_intent_requires_quantity_and_price(client):
@@ -46,3 +48,47 @@ def test_an_updated_trial_replaces_the_preorder_details(client):
     assert second['id'] == first['id'] and second['quantity'] == 3 and second['target_price_cents'] == 19900
     listed = client.get(f'{V1}/admin/trials').json()
     assert listed['total'] == 1 and listed['items'][0]['quantity'] == 3 and listed['items'][0]['install_mode'] == 'desk'
+
+
+def test_an_admin_qualifies_a_preorder_intent_for_the_g20_target(client, other):
+    created = client.post(f'{V1}/store/trials', json={**BASE, 'preorder': True, 'quantity': 2, 'target_price_cents': 39900}).json()
+    assert created['preorder'] == 1 and 'preorder_status' not in created
+    listed = client.get(f'{V1}/admin/trials').json()['items'][0]
+    assert listed['preorder_status'] == 'new' and listed['preorder_checked_at'] is None and listed['preorder_checked_by'] is None
+    assert client.get(f'{V1}/admin/trials', params={'preorder_status': 'qualified'}).json()['total'] == 0
+    reviewed = client.patch(f"{V1}/admin/trials/{created['id']}/preorder", json={'status': 'qualified', 'note': 'Reachable by email'})
+    assert reviewed.status_code == 200, reviewed.text
+    item = reviewed.json()
+    assert item['preorder_status'] == 'qualified' and item['preorder_checked_at'] > 0 and item['preorder_check_note'] == 'Reachable by email'
+    assert client.get(f'{V1}/admin/trials', params={'preorder_status': 'qualified'}).json()['total'] == 1
+    summary = client.get(f'{V1}/admin/pilot/summary').json()['hardware']
+    assert summary['preorder_units'] == 2 and summary['preorder_pending_units'] == 0 and summary['preorder_excluded_units'] == 0
+    csv = client.get(f'{V1}/admin/trials.csv', params={'preorder_status': 'qualified'}).text
+    assert 'qualified' in csv and 'Reachable by email' in csv
+    assert other.patch(f"{V1}/admin/trials/{created['id']}/preorder", json={'status': 'excluded'}).status_code == 403
+    excluded = client.patch(f"{V1}/admin/trials/{created['id']}/preorder", json={'status': 'excluded', 'note': 'Unreachable'})
+    assert excluded.status_code == 200 and excluded.json()['preorder_status'] == 'excluded'
+    summary = client.get(f'{V1}/admin/pilot/summary').json()['hardware']
+    assert summary['preorder_units'] == 0 and summary['preorder_excluded_units'] == 2
+    reset = client.patch(f"{V1}/admin/trials/{created['id']}/preorder", json={'status': 'new'}).json()
+    assert reset['preorder_status'] == 'new' and reset['preorder_checked_at'] is None and reset['preorder_checked_by'] is None
+    assert client.patch(f"{V1}/admin/trials/{created['id']}/preorder", json={'status': 'maybe'}).status_code == 422
+    assert client.patch(f'{V1}/admin/trials/missing/preorder', json={'status': 'qualified'}).status_code == 404
+    with main.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM audit_log WHERE action='store.preorder_reviewed'").fetchone()[0] == 3
+
+
+def test_a_non_preorder_trial_cannot_be_qualified(client):
+    plain = client.post(f'{V1}/store/trials', json={**BASE, 'email': 'plain@example.com'}).json()
+    assert 'preorder_status' not in plain
+    response = client.patch(f"{V1}/admin/trials/{plain['id']}/preorder", json={'status': 'qualified'})
+    assert response.status_code == 409 and response.json()['detail'] == 'trial_not_preorder'
+
+
+def test_a_customer_update_requires_a_fresh_review(client):
+    created = client.post(f'{V1}/store/trials', json={**BASE, 'preorder': True, 'quantity': 1, 'target_price_cents': 10000}).json()
+    assert client.patch(f"{V1}/admin/trials/{created['id']}/preorder", json={'status': 'qualified'}).json()['preorder_status'] == 'qualified'
+    client.post(f'{V1}/store/trials', json={**BASE, 'preorder': True, 'quantity': 3, 'target_price_cents': 19900})
+    item = client.get(f'{V1}/admin/trials').json()['items'][0]
+    assert item['quantity'] == 3 and item['preorder_status'] == 'new' and item['preorder_checked_at'] is None
+    assert client.get(f'{V1}/admin/pilot/summary').json()['hardware']['preorder_units'] == 0

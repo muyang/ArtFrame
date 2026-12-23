@@ -1218,3 +1218,4 @@ button.we-card-head{cursor:pointer}
 .na-success strong{font-size:18px}
 .na-success p{margin-top:8px;font-size:14px;line-height:1.8}
 @media (max-width:800px){.na-section{padding:52px 0}.na-hero .na-section{padding:70px 0}.na-price-grid,.na-form-section{grid-template-columns:1fr}.na-form-section{gap:26px}.na-form{grid-template-columns:1fr}.na-section h2{font-size:26px}}
+.preorder-status{border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:#fff;font-size:12px;color:var(--ink);max-width:100%}

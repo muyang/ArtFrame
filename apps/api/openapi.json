@@ -2301,6 +2301,30 @@
         "title": "PoolRunRequest",
         "type": "object"
       },
+      "PreorderReview": {
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "qualified",
+              "excluded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "PreorderReview",
+        "type": "object"
+      },
       "ProductRequest": {
         "properties": {
           "active": {
@@ -8322,6 +8346,27 @@
           },
           {
             "in": "query",
+            "name": "preorder_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "qualified",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preorder Status"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -8396,6 +8441,27 @@
               ],
               "title": "Preorder"
             }
+          },
+          {
+            "in": "query",
+            "name": "preorder_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "qualified",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preorder Status"
+            }
           }
         ],
         "responses": {
@@ -8419,6 +8485,57 @@
           }
         },
         "summary": "Trials Csv",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/trials/{trial_id}/preorder": {
+      "patch": {
+        "description": "Qualify a future-purchase intent for the hardware target. Only qualified units count in the pilot summary.",
+        "operationId": "review_preorder_api_v1_admin_trials__trial_id__preorder_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trial_id",
+            "required": true,
+            "schema": {
+              "title": "Trial Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreorderReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Preorder",
         "tags": [
           "Admin portal"
         ]

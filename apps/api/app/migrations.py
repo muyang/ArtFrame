@@ -1064,6 +1064,16 @@ def m028_na_membership_price_test(conn) -> None:
         'CREATE INDEX IF NOT EXISTS na_price_tests_by_plan ON membership_price_tests(plan)'])
 
 
+
+def m029_preorder_review(conn) -> None:
+    """Administrator qualification of hardware preorder intents; only qualified units count toward the G4 target."""
+    add_column(conn, 'store_trials', 'preorder_status', "TEXT NOT NULL DEFAULT 'new'")
+    add_column(conn, 'store_trials', 'preorder_checked_at', 'DOUBLE PRECISION')
+    add_column(conn, 'store_trials', 'preorder_checked_by', 'TEXT')
+    add_column(conn, 'store_trials', 'preorder_check_note', "TEXT NOT NULL DEFAULT ''")
+    conn.execute('CREATE INDEX IF NOT EXISTS store_trials_preorder_status ON store_trials(preorder, preorder_status)')
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -1093,6 +1103,7 @@ MIGRATIONS = [
     (26, 'artist_pool', m026_artist_pool),
     (27, 'trial_preorders', m027_trial_preorders),
     (28, 'na_price_test', m028_na_membership_price_test),
+    (29, 'preorder_review', m029_preorder_review),
 ]
 
 

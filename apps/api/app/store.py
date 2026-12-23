@@ -106,12 +106,14 @@ class TrialRequest(BaseModel):
 
 TRIAL_FIELDS = ('id', 'product_id', 'name', 'email', 'phone', 'city', 'note', 'ref_code', 'created_at', 'preorder',
                 'quantity', 'target_price_cents', 'target_currency', 'install_mode', 'wall_size', 'delivery_window')
+REVIEW_FIELDS = ('preorder_status', 'preorder_checked_at', 'preorder_checked_by', 'preorder_check_note')
 
 
 def trial_out(row, staff: bool = False) -> dict:
     data = {k: row[k] for k in TRIAL_FIELDS}
     if staff:
         data.update(product_name_zh=row['product_name_zh'], product_name_en=row['product_name_en'])
+        data.update({k: row[k] for k in REVIEW_FIELDS})
     return data
 
 
@@ -150,7 +152,8 @@ def register_trial(req: TrialRequest, request: Request):
                           name=excluded.name, phone=excluded.phone, city=excluded.city, note=excluded.note,
                           ref_code=excluded.ref_code, preorder=excluded.preorder, quantity=excluded.quantity,
                           target_price_cents=excluded.target_price_cents, target_currency=excluded.target_currency,
-                          install_mode=excluded.install_mode, wall_size=excluded.wall_size, delivery_window=excluded.delivery_window''',
+                          install_mode=excluded.install_mode, wall_size=excluded.wall_size, delivery_window=excluded.delivery_window,
+                          preorder_status='new', preorder_checked_at=NULL, preorder_checked_by=NULL, preorder_check_note='' ''',
                      ('tri_' + secrets.token_hex(10), item['id'], name, email, req.phone.strip(), req.city.strip(),
                       req.note.strip(), ref, now, int(preorder), quantity, target_price, target_currency, install_mode,
                       wall_size, delivery_window))
@@ -292,7 +295,8 @@ TRIAL_SQL = '''SELECT t.*, p.name_zh AS product_name_zh, p.name_en AS product_na
 
 
 @admin.get('/trials')
-def trials(q: str = '', preorder: Optional[bool] = None, limit: int = 200, offset: int = 0, ctx: Ctx = Depends(platform_admin)):
+def trials(q: str = '', preorder: Optional[bool] = None, preorder_status: Optional[Literal['new', 'qualified', 'excluded']] = None,
+           limit: int = 200, offset: int = 0, ctx: Ctx = Depends(platform_admin)):
     """People who asked to try a concept prototype, newest first; optionally only future-purchase intents."""
     limit, offset = max(1, min(limit, 500)), max(0, offset)
     where, params = ' WHERE 1=1', []
@@ -304,6 +308,9 @@ def trials(q: str = '', preorder: Optional[bool] = None, limit: int = 200, offse
     if preorder is not None:
         where += ' AND t.preorder=?'
         params.append(int(preorder))
+    if preorder_status is not None:
+        where += " AND t.preorder=1 AND t.preorder_status=?"
+        params.append(preorder_status)
     with core.db() as conn:
         total = conn.execute('SELECT COUNT(*) FROM store_trials t JOIN store_products p ON p.id=t.product_id' + where, params).fetchone()[0]
         rows = conn.execute(f'{TRIAL_SQL}{where} ORDER BY t.created_at DESC LIMIT ? OFFSET ?', (*params, limit, offset)).fetchall()
@@ -311,7 +318,8 @@ def trials(q: str = '', preorder: Optional[bool] = None, limit: int = 200, offse
 
 
 @admin.get('/trials.csv')
-def trials_csv(q: str = '', preorder: Optional[bool] = None, ctx: Ctx = Depends(platform_admin)):
+def trials_csv(q: str = '', preorder: Optional[bool] = None,
+               preorder_status: Optional[Literal['new', 'qualified', 'excluded']] = None, ctx: Ctx = Depends(platform_admin)):
     where, params = ' WHERE 1=1', []
     if q.strip():
         like = f'%{q.strip().lower()}%'
@@ -321,20 +329,52 @@ def trials_csv(q: str = '', preorder: Optional[bool] = None, ctx: Ctx = Depends(
     if preorder is not None:
         where += ' AND t.preorder=?'
         params.append(int(preorder))
+    if preorder_status is not None:
+        where += " AND t.preorder=1 AND t.preorder_status=?"
+        params.append(preorder_status)
     with core.db() as conn:
         rows = conn.execute(f'{TRIAL_SQL}{where} ORDER BY t.created_at DESC', params).fetchall()
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(['id', 'created', 'product', 'name', 'email', 'phone', 'city', 'note', 'campaign', 'preorder', 'quantity',
-                     'target_price', 'target_currency', 'install_mode', 'wall_size', 'delivery_window'])
+                     'target_price', 'target_currency', 'install_mode', 'wall_size', 'delivery_window', 'preorder_status',
+                     'preorder_checked_at', 'preorder_check_note'])
     for row in rows:
         writer.writerow([row['id'], time.strftime('%Y-%m-%d %H:%M', time.localtime(row['created_at'])), row['product_name_zh'],
                          row['name'], row['email'], row['phone'], row['city'], row['note'], row['ref_code'], row['preorder'],
                          row['quantity'], f"{row['target_price_cents'] / 100:.2f}" if row['target_price_cents'] is not None else '',
-                         row['target_currency'], row['install_mode'], row['wall_size'], row['delivery_window']])
+                         row['target_currency'], row['install_mode'], row['wall_size'], row['delivery_window'],
+                         row['preorder_status'],
+                         time.strftime('%Y-%m-%d %H:%M', time.localtime(row['preorder_checked_at'])) if row['preorder_checked_at'] else '',
+                         row['preorder_check_note']])
     platform_record(ctx, 'store.trials_exported', 'all', {'rows': len(rows)})
     return Response('﻿' + out.getvalue(), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': 'attachment; filename="artframe-trials.csv"'})
+
+
+class PreorderReview(BaseModel):
+    status: Literal['new', 'qualified', 'excluded']
+    note: str = Field(default='', max_length=300)
+
+
+@admin.patch('/trials/{trial_id}/preorder')
+def review_preorder(trial_id: str, req: PreorderReview, ctx: Ctx = Depends(platform_admin)):
+    """Qualify a future-purchase intent for the hardware target. Only qualified units count in the pilot summary."""
+    now = time.time()
+    with core.db() as conn:
+        row = conn.execute('SELECT id, preorder FROM store_trials WHERE id=?', (trial_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, 'trial_not_found')
+        if not row['preorder']:
+            raise HTTPException(409, 'trial_not_preorder')
+        reset = req.status == 'new'
+        conn.execute('''UPDATE store_trials SET preorder_status=?, preorder_checked_at=?, preorder_checked_by=?,
+                                               preorder_check_note=? WHERE id=?''',
+                     (req.status, None if reset else now, None if reset else ctx.user_id, req.note.strip(), trial_id))
+        platform_record(ctx, 'store.preorder_reviewed', trial_id,
+                        {'status': req.status, 'note': req.note.strip()[:300]}, conn=conn)
+        row = conn.execute(f'{TRIAL_SQL} WHERE t.id=?', (trial_id,)).fetchone()
+    return trial_out(row, staff=True)
 
 
 @admin.post('/products', status_code=201)
