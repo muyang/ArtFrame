@@ -1241,3 +1241,6 @@ button.we-card-head{cursor:pointer}
 .space-record-item header span{font-size:12px;color:var(--muted)}
 .space-record-item p{font-size:13px;line-height:1.8;margin-top:7px;white-space:pre-wrap;overflow-wrap:anywhere}
 .space-record-item small{display:block;font-size:11px;color:var(--muted);margin-top:8px}
+
+.callout-ok{background:#f1f8f2;border-color:#cfe4d4;color:#3f6b4e;justify-content:flex-start}
+.billing-audit{margin:26px 0 30px}

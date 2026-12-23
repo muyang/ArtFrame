@@ -11,15 +11,24 @@ type Order = {id: string; number: string; owner_type: string; owner_id: string; 
   description_zh: string; description_en: string; amount_cents: number; currency: string; status: string; provider: string;
   provider_ref: string; created_at: number; paid_at: number | null; owner_name: string; created_by_email: string | null};
 type Billing = {items: Order[]; totals: {currency: string; orders: number; cents: number}[]; total: number};
+type AuditIssue = {id: string; number: string; product: string; status: string; owner_name: string; amount_cents: number; currency: string;
+  payment_cents: number; refund_cents: number; provider: string; created_at: number; issues: string[]};
+type Audit = {checked_at: number; ok: boolean; anomalies: AuditIssue[]; orphan_transaction_orders: string[];
+  summary: {orders: number; by_status: Record<string, number>; payment_transactions: number; refund_transactions: number; anomalies: number}};
 
 export function BillingPanel({onNotice}: {onNotice: (k: string) => void}) {
   const t = useTranslations();
   const locale = useLocale();
   const [data, setData] = useState<Billing | null>(null);
+  const [audit, setAudit] = useState<Audit | null>(null);
   const [refunding, setRefunding] = useState<Order | null>(null);
   const [markingPaid, setMarkingPaid] = useState<Order | null>(null);
   const load = useCallback(async () => {
-    try {setData(await api<Billing>('/api/admin/billing/orders'));} catch (e) {onNotice(errorKey(e));}
+    try {
+      const [orders, check] = await Promise.all([api<Billing>('/api/admin/billing/orders'),
+        api<Audit>('/api/admin/billing/reconciliation')]);
+      setData(orders); setAudit(check);
+    } catch (e) {onNotice(errorKey(e));}
   }, [onNotice]);
   useEffect(() => {void load();}, [load]);
   const money = (cents: number, currency: string) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US',
@@ -36,6 +45,24 @@ export function BillingPanel({onNotice}: {onNotice: (k: string) => void}) {
     {data && <section className="kpi-grid">
       <Kpi label={t('billingPaidOrders')} value={paid} sub={`${data.total} ${t('billingOrderTotal')}`}/>
       <Kpi label={t('billingPaidTotal')} value={total}/>
+    </section>}
+    {audit && <section className="billing-audit">
+      <div className="section-heading"><div><h2>{t('billingAuditTitle')}</h2><p>{t('billingAuditHint')}</p></div>
+        <button className="button small" onClick={() => void load()}>{t('billingAuditRefresh')}</button></div>
+      <p className={`callout ${audit.ok ? 'callout-ok' : 'callout-bad'}`}>
+        {audit.ok ? t('billingAuditOk', {orders: audit.summary.orders}) : t('billingAuditBad', {count: audit.summary.anomalies})}
+      </p>
+      {audit.orphan_transaction_orders.length > 0 && <p className="help-text">{t('billingAuditOrphans', {count: audit.orphan_transaction_orders.length})}</p>}
+      {audit.anomalies.length > 0 && <div className="list-table" style={{'--cols': 'minmax(140px,1fr) minmax(150px,1.1fr) minmax(190px,1.2fr) minmax(240px,1.5fr)'} as React.CSSProperties}>
+        <div className="list-row head"><span>{t('billingAuditOrder')}</span><span>{t('billingStatus')}</span><span>{t('billingAuditMovement')}</span><span>{t('billingAuditIssues')}</span></div>
+        {audit.anomalies.map(row => <div key={row.id} className="list-row">
+          <span>{row.number}<small>{formatTime(locale, row.created_at)}</small></span>
+          <span>{row.product}<small><span className="tag tag-bad">{t(`billingStatus_${row.status}`)}</span></small></span>
+          <span>{money(row.amount_cents, row.currency)}<small>{t('billingRevenueShort')} {money(row.payment_cents, row.currency)} · {t('billingRefundShort')} {money(row.refund_cents, row.currency)}</small></span>
+          <span>{row.issues.map(issue => t.has(`billingAuditIssue_${issue}`) ? t(`billingAuditIssue_${issue}`) : issue).join(locale === 'zh' ? '；' : '; ')}</span>
+        </div>)}
+      </div>}
+      <p className="help-text">{t('billingAuditExternal')}</p>
     </section>}
     <div className="list-table" style={{'--cols': 'minmax(120px,.9fr) minmax(180px,1.5fr) minmax(140px,1.2fr) minmax(96px,.8fr) minmax(128px,1fr) minmax(96px,.8fr)'} as React.CSSProperties}>
       <div className="list-row head"><span>{t('billingWhen')}</span><span>{t('billingDescription')}</span><span>{t('billingOwner')}</span><span>{t('billingAmount')}</span><span>{t('billingProvider')}</span><span>{t('billingStatus')}</span></div>

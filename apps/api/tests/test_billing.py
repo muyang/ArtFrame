@@ -1,4 +1,7 @@
 """The membership payment ledger: payments, refunds and the admin billing view."""
+import time
+
+from apps.api.app import main
 from conftest import CSRF
 from test_portals import V1
 
@@ -65,3 +68,27 @@ def test_refund_can_keep_the_membership_days(client, other, monkeypatch):
     assert response.status_code == 200 and response.json()['days_removed'] == 0
     assert other.get(f'{V1}/membership').json()['member_until'] == before
     assert client.get(f'{V1}/admin/billing/orders').json()['items'][0]['status'] == 'refunded'
+
+
+def test_internal_ledger_reconciliation_passes_real_flows_and_flags_duplicate_payments(client, other, monkeypatch):
+    monkeypatch.delenv('ARTFRAME_STRIPE_SECRET_KEY', raising=False)
+    monkeypatch.delenv('ARTFRAME_STRIPE_WEBHOOK_SECRET', raising=False)
+    clean = client.get(f'{V1}/admin/billing/reconciliation').json()
+    assert clean['ok'] is True and clean['summary']['orders'] == 0
+    request = other.post(f'{V1}/membership/renewals', json={'plan_id': 'plan_month'}).json()
+    assert client.post(f"{V1}/admin/member-renewals/{request['id']}/confirm", json={'payment_reference': 'RECON-PAY'}).status_code == 200
+    check = client.get(f'{V1}/admin/billing/reconciliation').json()
+    assert check['ok'] is True and check['summary']['payment_transactions'] == 1
+    order = client.get(f'{V1}/admin/billing/orders').json()['items'][0]
+    assert client.post(f"{V1}/admin/billing/orders/{order['id']}/refund",
+                       json={'reason': 'Reconciliation test', 'reference': 'RECON-REF'}).status_code == 200
+    check = client.get(f'{V1}/admin/billing/reconciliation').json()
+    assert check['ok'] is True and check['summary']['refund_transactions'] == 1
+    with main.db() as conn:
+        conn.execute("""INSERT INTO billing_transactions(id,order_id,kind,amount_cents,currency,provider,provider_ref,status,note,created_by,created_at)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                     ('bt_duplicate_test', order['id'], 'payment', order['amount_cents'], 'CNY', 'manual', 'DUP', 'succeeded', '', None, time.time()))
+    check = client.get(f'{V1}/admin/billing/reconciliation').json()
+    assert check['ok'] is False
+    assert any(row['id'] == order['id'] and row['issues'] == ['duplicate_payment', 'payment_total_mismatch'] for row in check['anomalies']), check['anomalies']
+    assert other.get(f'{V1}/admin/billing/reconciliation').status_code == 403

@@ -5489,6 +5489,26 @@
         ]
       }
     },
+    "/api/v1/admin/billing/reconciliation": {
+      "get": {
+        "description": "Internal ledger consistency check: order state versus succeeded payment/refund transactions.\n\nThis is not a bank or Stripe statement reconciliation; it can prove the internal ledger agrees with itself,\nnot that an external provider's balance has been compared.",
+        "operationId": "billing_reconciliation_api_v1_admin_billing_reconciliation_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Billing Reconciliation",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
     "/api/v1/admin/campaigns": {
       "get": {
         "description": "Posts and ad placements with their results, newest first, plus totals and visits per day for the last two weeks.",

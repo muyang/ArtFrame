@@ -320,3 +320,79 @@ def billing_orders_csv(ctx: Ctx = Depends(platform_admin)):
     platform_record(ctx, 'billing.orders_exported', 'all', {'rows': len(rows)})
     return Response('﻿' + out.getvalue(), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': 'attachment; filename="miowl-billing-orders.csv"'})
+
+
+@admin.get('/billing/reconciliation')
+def billing_reconciliation(ctx: Ctx = Depends(platform_admin)):
+    """Internal ledger consistency check: order state versus succeeded payment/refund transactions.
+
+    This is not a bank or Stripe statement reconciliation; it can prove the internal ledger agrees with itself,
+    not that an external provider's balance has been compared.
+    """
+    now = time.time()
+    with core.db() as conn:
+        orders = conn.execute(ORDER_SQL + ' ORDER BY o.created_at DESC').fetchall()
+        transactions = conn.execute('''SELECT order_id, kind, currency, status, COUNT(*) AS rows,
+                                              COALESCE(SUM(amount_cents),0) AS cents
+                                       FROM billing_transactions
+                                       GROUP BY order_id, kind, currency, status''').fetchall()
+        workspace_ids = {row['id'] for row in conn.execute('SELECT id FROM workspaces')}
+        user_ids = {row['id'] for row in conn.execute('SELECT id FROM users')}
+
+    by_order: dict = {}
+    for row in transactions:
+        by_order.setdefault(row['order_id'], []).append(row)
+    order_ids = {order['id'] for order in orders}
+    orphans = sorted(order_id for order_id in by_order if order_id not in order_ids)
+
+    anomalies = []
+    counts = {'pending': 0, 'paid': 0, 'cancelled': 0, 'refunded': 0}
+    for order in orders:
+        if order['status'] in counts:
+            counts[order['status']] += 1
+        rows = by_order.get(order['id'], [])
+        payments = [row for row in rows if row['kind'] == 'payment' and row['status'] == 'succeeded']
+        refunds = [row for row in rows if row['kind'] == 'refund' and row['status'] == 'succeeded']
+        payment_count = sum(int(row['rows']) for row in payments)
+        refund_count = sum(int(row['rows']) for row in refunds)
+        payment_cents = sum(int(row['cents']) for row in payments)
+        refund_cents = sum(int(row['cents']) for row in refunds)
+        issues = []
+        expected_payment = order['amount_cents'] if order['status'] in ('paid', 'refunded') else 0
+        expected_refund = order['amount_cents'] if order['status'] == 'refunded' else 0
+        if payment_cents != expected_payment:
+            issues.append('payment_total_mismatch')
+        if refund_cents != expected_refund:
+            issues.append('refund_total_mismatch')
+        if order['status'] in ('pending', 'cancelled') and (payment_cents or refund_cents):
+            issues.append('unexpected_money_movement')
+        if order['status'] in ('paid', 'refunded') and not payment_count:
+            issues.append('missing_payment')
+        if order['status'] == 'refunded' and not refund_count:
+            issues.append('missing_refund')
+        if payment_count > 1:
+            issues.append('duplicate_payment')
+        if refund_count > 1:
+            issues.append('duplicate_refund')
+        if any(row['currency'] != order['currency'] for row in rows if row['status'] == 'succeeded'):
+            issues.append('currency_mismatch')
+        if order['status'] in ('paid', 'refunded') and not order['paid_at']:
+            issues.append('paid_at_missing')
+        if order['status'] == 'refunded' and not order['refunded_at']:
+            issues.append('refunded_at_missing')
+        owner = order['owner_id'] if order['owner_type'] in ('workspace', 'user') else None
+        if not owner or (order['owner_type'] == 'workspace' and owner not in workspace_ids) or (
+                order['owner_type'] == 'user' and owner not in user_ids):
+            issues.append('owner_missing')
+        if issues:
+            anomalies.append({'id': order['id'], 'number': order['number'], 'product': order['product'],
+                              'status': order['status'], 'owner_name': order['owner_name'], 'owner_type': order['owner_type'],
+                              'owner_id': order['owner_id'], 'amount_cents': order['amount_cents'],
+                              'currency': order['currency'], 'payment_cents': payment_cents, 'refund_cents': refund_cents,
+                              'provider': order['provider'], 'created_at': order['created_at'],
+                              'issues': sorted(set(issues))})
+    return {'checked_at': now, 'ok': not anomalies and not orphans, 'anomalies': anomalies,
+            'orphan_transaction_orders': orphans,
+            'summary': {'orders': len(orders), 'by_status': counts, 'payment_transactions': sum(len([r for r in rows if r['kind'] == 'payment' and r['status'] == 'succeeded']) for rows in by_order.values()),
+                        'refund_transactions': sum(len([r for r in rows if r['kind'] == 'refund' and r['status'] == 'succeeded']) for rows in by_order.values()),
+                        'anomalies': len(anomalies) + len(orphans)}}
