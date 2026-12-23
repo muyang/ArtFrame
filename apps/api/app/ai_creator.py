@@ -12,7 +12,7 @@ import io
 import secrets
 import time
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -78,10 +78,13 @@ def quota_snapshot(conn, user_id: str, now: Optional[float] = None) -> dict:
     subscription = active_subscription(conn, user_id, now)
     if subscription:
         images_used, seconds_used = _usage(conn, user_id, subscription['id'], subscription['period_start'], subscription['period_end'])
-        images_limit, seconds_limit = int(subscription['images']), int(subscription['video_seconds'])
+        extra_images = int(subscription['extra_images'] or 0)
+        extra_seconds = int(subscription['extra_video_seconds'] or 0)
+        images_limit, seconds_limit = int(subscription['images']) + extra_images, int(subscription['video_seconds']) + extra_seconds
         return {'plan_code': STUDIO, 'plan_name_zh': subscription['plan_name_zh'], 'plan_name_en': subscription['plan_name_en'],
                 'images': {'limit': images_limit, 'used': images_used, 'remaining': max(0, images_limit - images_used)},
                 'video_seconds': {'limit': seconds_limit, 'used': seconds_used, 'remaining': max(0, seconds_limit - seconds_used)},
+                'extra': {'images': extra_images, 'video_seconds': extra_seconds},
                 'period_start': subscription['period_start'], 'period_end': subscription['period_end'],
                 'subscription_id': subscription['id'], 'price_cents': int(subscription['price_cents']), 'currency': subscription['currency']}
     start, end = month_bounds(now)
@@ -89,6 +92,7 @@ def quota_snapshot(conn, user_id: str, now: Optional[float] = None) -> dict:
     return {'plan_code': FREE, 'plan_name_zh': '免费预览', 'plan_name_en': 'Free preview',
             'images': {'limit': FREE_IMAGES, 'used': images_used, 'remaining': max(0, FREE_IMAGES - images_used)},
             'video_seconds': {'limit': FREE_VIDEO_SECONDS, 'used': seconds_used, 'remaining': max(0, FREE_VIDEO_SECONDS - seconds_used)},
+            'extra': {'images': 0, 'video_seconds': 0},
             'period_start': start, 'period_end': end, 'subscription_id': None, 'price_cents': 0, 'currency': 'CNY'}
 
 
@@ -139,6 +143,21 @@ def active_creator_count(conn, now: Optional[float] = None) -> int:
                                WHERE s.status='active' AND s.period_start<=? AND s.period_end>?''', (now, now)).fetchone()[0])
 
 
+PACK_FIELDS = ('id', 'name_zh', 'name_en', 'kind', 'units', 'price_cents', 'currency', 'active', 'sort', 'created_at',
+               'updated_at')
+
+
+def pack_out(row) -> dict:
+    data = {key: row[key] for key in PACK_FIELDS}
+    data['active'] = bool(data['active'])
+    return data
+
+
+def active_packs(conn) -> list:
+    return [pack_out(row) for row in conn.execute(
+        'SELECT * FROM ai_packs WHERE active=1 ORDER BY sort, created_at').fetchall()]
+
+
 def studio_plan(conn):
     return conn.execute("SELECT * FROM ai_plans WHERE code=? AND active=1", (STUDIO,)).fetchone()
 
@@ -151,7 +170,7 @@ def _cost_lookup(conn) -> tuple[dict, dict]:
     """
     revenue = {row['owner_id']: int(row['cents']) for row in conn.execute(
         """SELECT owner_id, COALESCE(SUM(amount_cents),0) AS cents FROM billing_orders
-           WHERE product='ai' AND owner_type='user' AND status='paid' GROUP BY owner_id""")}
+           WHERE product IN ('ai','ai_pack') AND owner_type='user' AND status='paid' GROUP BY owner_id""")}
     costs = {}
     for row in conn.execute("""SELECT user_id, COALESCE(SUM(cost_cents),0) AS cents,
                                       SUM(CASE WHEN cost_cents IS NULL THEN 1 ELSE 0 END) AS unpriced,
@@ -190,6 +209,30 @@ def _costs_for(user_id: str, revenue: dict, costs: dict) -> dict:
             'consumed_video_seconds': int(cost.get('consumed_video_seconds', 0))}
 
 
+class PackRequest(BaseModel):
+    name_zh: str = Field(min_length=1, max_length=60)
+    name_en: str = Field(min_length=1, max_length=60)
+    kind: Literal['image', 'video']
+    units: int = Field(ge=1, le=10000)
+    price_cents: int = Field(ge=1, le=1_000_000)
+    active: bool = True
+    sort: int = Field(default=0, ge=0, le=1000)
+
+
+class PackUpdate(BaseModel):
+    name_zh: Optional[str] = Field(default=None, min_length=1, max_length=60)
+    name_en: Optional[str] = Field(default=None, min_length=1, max_length=60)
+    units: Optional[int] = Field(default=None, ge=1, le=10000)
+    price_cents: Optional[int] = Field(default=None, ge=1, le=1_000_000)
+    active: Optional[bool] = None
+    sort: Optional[int] = Field(default=None, ge=0, le=1000)
+
+
+class PurchasePackRequest(BaseModel):
+    pack_id: str = Field(min_length=1, max_length=64)
+    payment_reference: str = Field(min_length=1, max_length=120)
+
+
 class ActivateStudioRequest(BaseModel):
     payment_reference: str = Field(min_length=1, max_length=120)
 
@@ -224,7 +267,8 @@ def list_ai_studio(ctx: Ctx = Depends(platform_admin)):
             job_totals['active'] += int(user_jobs.get('queued', 0)) + int(user_jobs.get('running', 0))
         job_totals['failure_rate'] = (job_totals['failed'] / (job_totals['succeeded'] + job_totals['failed'])
                                      if job_totals['succeeded'] + job_totals['failed'] else None)
-    return {'items': items, 'counts': counts, 'jobs': job_totals,
+        packs = [pack_out(row) for row in conn.execute('SELECT * FROM ai_packs ORDER BY sort, created_at').fetchall()]
+    return {'items': items, 'counts': counts, 'jobs': job_totals, 'packs': packs,
             'plan': ({'code': plan['code'], 'name_zh': plan['name_zh'], 'name_en': plan['name_en'], 'price_cents': plan['price_cents'],
                       'currency': plan['currency'], 'images': plan['images'], 'video_seconds': plan['video_seconds'], 'days': plan['days']}
                      if plan else None),
@@ -253,6 +297,97 @@ def export_ai_costs(ctx: Ctx = Depends(platform_admin)):
     platform_record(ctx, 'ai_studio.costs_exported', 'all', {'rows': len(data['items'])})
     return Response('\ufeff' + out.getvalue(), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': 'attachment; filename="miowl-ai-costs.csv"'})
+
+
+@admin.get('/ai-studio/packs')
+def list_ai_packs(ctx: Ctx = Depends(platform_admin)):
+    with core.db() as conn:
+        return {'items': [pack_out(row) for row in conn.execute('SELECT * FROM ai_packs ORDER BY sort, created_at').fetchall()]}
+
+
+@admin.post('/ai-studio/packs', status_code=201)
+def create_ai_pack(req: PackRequest, ctx: Ctx = Depends(platform_admin)):
+    name_zh, name_en = req.name_zh.strip(), req.name_en.strip()
+    if not name_zh or not name_en:
+        raise HTTPException(422, 'metadata_required')
+    now = time.time()
+    pack_id = 'aip_' + secrets.token_hex(10)
+    with core.db() as conn:
+        conn.execute("""INSERT INTO ai_packs(id,name_zh,name_en,kind,units,price_cents,currency,active,sort,created_at,updated_at)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                     (pack_id, name_zh, name_en, req.kind, req.units, req.price_cents, 'CNY',
+                      int(req.active), req.sort, now, now))
+        platform_record(ctx, 'ai_studio.pack_created', pack_id,
+                        {'kind': req.kind, 'units': req.units, 'price_cents': req.price_cents, 'active': req.active}, conn=conn)
+        row = conn.execute('SELECT * FROM ai_packs WHERE id=?', (pack_id,)).fetchone()
+    return pack_out(row)
+
+
+@admin.patch('/ai-studio/packs/{pack_id}')
+def update_ai_pack(pack_id: str, req: PackUpdate, ctx: Ctx = Depends(platform_admin)):
+    with core.db() as conn:
+        if not conn.execute('SELECT 1 FROM ai_packs WHERE id=?', (pack_id,)).fetchone():
+            raise HTTPException(404, 'ai_pack_not_found')
+        updates = req.model_dump(exclude_unset=True)
+        for key in ('name_zh', 'name_en'):
+            if key in updates:
+                updates[key] = updates[key].strip()
+                if not updates[key]:
+                    raise HTTPException(422, 'metadata_required')
+        if 'active' in updates:
+            updates['active'] = int(updates['active'])
+        if updates:
+            updates['updated_at'] = time.time()
+            conn.execute('UPDATE ai_packs SET ' + ','.join(f'{key}=?' for key in updates) + ' WHERE id=?',
+                         (*updates.values(), pack_id))
+            platform_record(ctx, 'ai_studio.pack_updated', pack_id,
+                            {'fields': sorted(key for key in updates if key != 'updated_at')}, conn=conn)
+        row = conn.execute('SELECT * FROM ai_packs WHERE id=?', (pack_id,)).fetchone()
+    return pack_out(row)
+
+
+@admin.post('/ai-studio/{user_id}/pack', status_code=201)
+def purchase_ai_pack(user_id: str, req: PurchasePackRequest, ctx: Ctx = Depends(platform_admin)):
+    """Record an offline pack sale and add its units to the creator's active Studio period."""
+    reference = req.payment_reference.strip()
+    if not reference:
+        raise HTTPException(422, 'reference_required')
+    now = time.time()
+    with core.db() as conn:
+        conn.begin_immediate()
+        artist = conn.execute("""SELECT p.display_name, p.status, u.email, u.disabled
+                                 FROM artist_profiles p JOIN users u ON u.id=p.user_id WHERE p.user_id=?""", (user_id,)).fetchone()
+        if not artist:
+            raise HTTPException(404, 'artist_profile_required')
+        if artist['disabled'] or artist['status'] != 'active':
+            raise HTTPException(409, 'artist_suspended')
+        subscription = active_subscription(conn, user_id, now)
+        if not subscription:
+            raise HTTPException(409, 'ai_studio_required')
+        pack = conn.execute('SELECT * FROM ai_packs WHERE id=? AND active=1', (req.pack_id.strip(),)).fetchone()
+        if not pack:
+            raise HTTPException(404, 'ai_pack_not_found')
+        order = billing.record_paid_manual_order(conn, owner_type='user', owner_id=user_id, product='ai_pack',
+                                                 description_zh=f"AI 额度包 · {pack['name_zh']}",
+                                                 description_en=f"AI quota pack · {pack['name_en']}",
+                                                 amount_cents=int(pack['price_cents']), currency=pack['currency'],
+                                                 provider_ref=reference,
+                                                 metadata={'pack_id': pack['id'], 'kind': pack['kind'], 'units': int(pack['units']),
+                                                           'subscription_id': subscription['id']},
+                                                 created_by=ctx.user_id, now=now)
+        if pack['kind'] == 'video':
+            conn.execute('UPDATE ai_subscriptions SET extra_video_seconds=extra_video_seconds+?, updated_at=? WHERE id=?',
+                         (int(pack['units']), now, subscription['id']))
+        else:
+            conn.execute('UPDATE ai_subscriptions SET extra_images=extra_images+?, updated_at=? WHERE id=?',
+                         (int(pack['units']), now, subscription['id']))
+        platform_record(ctx, 'ai_studio.pack_purchased', user_id,
+                        {'pack': pack['id'], 'units': int(pack['units']), 'kind': pack['kind'],
+                         'amount_cents': int(pack['price_cents']), 'order': order['number'],
+                         'subscription': subscription['id']}, conn=conn)
+        updated = conn.execute('SELECT * FROM ai_subscriptions WHERE id=?', (subscription['id'],)).fetchone()
+        quota = quota_snapshot(conn, user_id, now)
+    return {'order': billing.order_out(order), 'pack': pack_out(pack), 'subscription': dict(updated), 'quota': quota}
 
 
 @admin.post('/ai-studio/{user_id}/activate', status_code=201)

@@ -1244,3 +1244,12 @@ button.we-card-head{cursor:pointer}
 
 .callout-ok{background:#f1f8f2;border-color:#cfe4d4;color:#3f6b4e;justify-content:flex-start}
 .billing-audit{margin:26px 0 30px}
+
+.pack-list{display:grid;gap:8px;margin:14px 0 20px}
+.pack-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px}
+.pack-row small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+.pack-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pack-form .section-heading{margin-bottom:8px}
+.pack-form .section-heading h3{font-size:18px;font-weight:550}
+.pack-form .check-row{align-self:end}
+@media (max-width:600px){.pack-form-grid{grid-template-columns:1fr}.pack-row{grid-template-columns:1fr}}

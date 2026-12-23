@@ -1986,6 +1986,145 @@
         "title": "Organization",
         "type": "object"
       },
+      "PackRequest": {
+        "properties": {
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "image",
+              "video"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name_en": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name En",
+            "type": "string"
+          },
+          "name_zh": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name Zh",
+            "type": "string"
+          },
+          "price_cents": {
+            "maximum": 1000000.0,
+            "minimum": 1.0,
+            "title": "Price Cents",
+            "type": "integer"
+          },
+          "sort": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Sort",
+            "type": "integer"
+          },
+          "units": {
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name_zh",
+          "name_en",
+          "kind",
+          "units",
+          "price_cents"
+        ],
+        "title": "PackRequest",
+        "type": "object"
+      },
+      "PackUpdate": {
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "name_zh": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Zh"
+          },
+          "price_cents": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Cents"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units"
+          }
+        },
+        "title": "PackUpdate",
+        "type": "object"
+      },
       "PageRequest": {
         "properties": {
           "content": {
@@ -2611,6 +2750,28 @@
           }
         },
         "title": "ProjectDocument",
+        "type": "object"
+      },
+      "PurchasePackRequest": {
+        "properties": {
+          "pack_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Pack Id",
+            "type": "string"
+          },
+          "payment_reference": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Payment Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pack_id",
+          "payment_reference"
+        ],
+        "title": "PurchasePackRequest",
         "type": "object"
       },
       "PushRequest": {
@@ -4687,6 +4848,112 @@
         ]
       }
     },
+    "/api/v1/admin/ai-studio/packs": {
+      "get": {
+        "operationId": "list_ai_packs_api_v1_admin_ai_studio_packs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Ai Packs",
+        "tags": [
+          "Admin portal"
+        ]
+      },
+      "post": {
+        "operationId": "create_ai_pack_api_v1_admin_ai_studio_packs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Ai Pack",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/ai-studio/packs/{pack_id}": {
+      "patch": {
+        "operationId": "update_ai_pack_api_v1_admin_ai_studio_packs__pack_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pack_id",
+            "required": true,
+            "schema": {
+              "title": "Pack Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Ai Pack",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
     "/api/v1/admin/ai-studio/{user_id}/activate": {
       "post": {
         "description": "Record an offline payment and start a 30-day Studio subscription for an active artist.",
@@ -4733,6 +5000,57 @@
           }
         },
         "summary": "Activate Ai Studio",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/ai-studio/{user_id}/pack": {
+      "post": {
+        "description": "Record an offline pack sale and add its units to the creator's active Studio period.",
+        "operationId": "purchase_ai_pack_api_v1_admin_ai_studio__user_id__pack_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchasePackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Purchase Ai Pack",
         "tags": [
           "Admin portal"
         ]

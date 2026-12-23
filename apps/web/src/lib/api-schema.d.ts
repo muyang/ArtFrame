@@ -103,6 +103,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ai-studio/packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ai Packs */
+        get: operations["list_ai_packs_api_v1_admin_ai_studio_packs_get"];
+        put?: never;
+        /** Create Ai Pack */
+        post: operations["create_ai_pack_api_v1_admin_ai_studio_packs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-studio/packs/{pack_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Ai Pack */
+        patch: operations["update_ai_pack_api_v1_admin_ai_studio_packs__pack_id__patch"];
+        trace?: never;
+    };
     "/api/v1/admin/ai-studio/{user_id}/activate": {
         parameters: {
             query?: never;
@@ -117,6 +152,26 @@ export interface paths {
          * @description Record an offline payment and start a 30-day Studio subscription for an active artist.
          */
         post: operations["activate_ai_studio_api_v1_admin_ai_studio__user_id__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-studio/{user_id}/pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Purchase Ai Pack
+         * @description Record an offline pack sale and add its units to the creator's active Studio period.
+         */
+        post: operations["purchase_ai_pack_api_v1_admin_ai_studio__user_id__pack_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5233,6 +5288,47 @@ export interface components {
             /** Same As */
             same_as?: string[];
         };
+        /** PackRequest */
+        PackRequest: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "image" | "video";
+            /** Name En */
+            name_en: string;
+            /** Name Zh */
+            name_zh: string;
+            /** Price Cents */
+            price_cents: number;
+            /**
+             * Sort
+             * @default 0
+             */
+            sort: number;
+            /** Units */
+            units: number;
+        };
+        /** PackUpdate */
+        PackUpdate: {
+            /** Active */
+            active?: boolean | null;
+            /** Name En */
+            name_en?: string | null;
+            /** Name Zh */
+            name_zh?: string | null;
+            /** Price Cents */
+            price_cents?: number | null;
+            /** Sort */
+            sort?: number | null;
+            /** Units */
+            units?: number | null;
+        };
         /** PageRequest */
         PageRequest: {
             /** Content */
@@ -5584,6 +5680,13 @@ export interface components {
              * @default 100
              */
             zoom: number;
+        };
+        /** PurchasePackRequest */
+        PurchasePackRequest: {
+            /** Pack Id */
+            pack_id: string;
+            /** Payment Reference */
+            payment_reference: string;
         };
         /** PushRequest */
         PushRequest: {
@@ -6545,6 +6648,94 @@ export interface operations {
             };
         };
     };
+    list_ai_packs_api_v1_admin_ai_studio_packs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    create_ai_pack_api_v1_admin_ai_studio_packs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ai_pack_api_v1_admin_ai_studio_packs__pack_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pack_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     activate_ai_studio_api_v1_admin_ai_studio__user_id__activate_post: {
         parameters: {
             query?: never;
@@ -6557,6 +6748,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ActivateStudioRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    purchase_ai_pack_api_v1_admin_ai_studio__user_id__pack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchasePackRequest"];
             };
         };
         responses: {

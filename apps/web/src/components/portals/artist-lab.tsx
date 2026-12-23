@@ -17,8 +17,9 @@ type Mode = 'style' | 'outpaint' | 'generate' | 'animate';
 type Job = {id: string; status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'; error: string | null; result_url: string | null; created_at: number;
   mode: Mode; style: string; layout: 'landscape' | 'portrait' | 'square'; model: string; prompt: string; work_id: string | null; adopted?: string; seconds?: number | null; media_type?: 'image' | 'video'};
 type StudioPlan = {code: string; name_zh: string; name_en: string; price_cents: number; currency: string; images: number; video_seconds: number; days: number};
-type Quota = {plan_code: 'free' | 'studio'; plan_name_zh: string; plan_name_en: string; images: {limit: number; used: number; remaining: number}; video_seconds: {limit: number; used: number; remaining: number}; period_start: number; period_end: number; subscription_id: string | null; price_cents: number; currency: string};
-type Lab = {configured: boolean; model: string; jobs: Job[]; video: {configured: boolean; model: string; durations: number[]}; quota: Quota; studio_plan: StudioPlan | null};
+type Pack = {id: string; name_zh: string; name_en: string; kind: 'image' | 'video'; units: number; price_cents: number; currency: string; active: boolean};
+type Quota = {plan_code: 'free' | 'studio'; plan_name_zh: string; plan_name_en: string; images: {limit: number; used: number; remaining: number}; video_seconds: {limit: number; used: number; remaining: number}; extra?: {images: number; video_seconds: number}; period_start: number; period_end: number; subscription_id: string | null; price_cents: number; currency: string};
+type Lab = {configured: boolean; model: string; jobs: Job[]; video: {configured: boolean; model: string; durations: number[]}; quota: Quota; studio_plan: StudioPlan | null; packs: Pack[]};
 const MODES: {key: Mode; icon: typeof Palette}[] = [{key: 'style', icon: Palette}, {key: 'outpaint', icon: Expand}, {key: 'generate', icon: PenLine}, {key: 'animate', icon: Clapperboard}];
 const STYLES = ['ink', 'watercolor', 'oil', 'film', 'natural'] as const;
 const LAYOUTS = ['landscape', 'portrait', 'square'] as const;
@@ -71,6 +72,12 @@ export function LabView({works, onNotice, onAdopted}: {works: ArtistWork[]; onNo
       {lab.quota.images.remaining <= 0 && <p className="help-text">{t('labQuotaImagesEmpty')}</p>}
       {lab.quota.plan_code === 'studio' && lab.quota.video_seconds.remaining <= 0 && <p className="help-text">{t('labQuotaVideoEmpty')}</p>}
       {lab.quota.plan_code === 'free' && studioPlan && <p className="help-text">{t('labStudioOffer', {price: formatMoney(locale, studioPlan.price_cents), days: studioPlan.days, images: studioPlan.images, video: studioPlan.video_seconds})} {t('labStudioContact')}</p>}
+      {lab.quota.plan_code === 'studio' && lab.packs.length > 0 && <>
+        <p><strong>{t('labPacksTitle')}</strong></p>
+        {lab.packs.map(pack => <p className="help-text" key={pack.id}>{t(pack.kind === 'image' ? 'labPackLineImage' : 'labPackLineVideo', {
+          name: locale === 'zh' ? pack.name_zh : pack.name_en, units: pack.units, price: formatMoney(locale, pack.price_cents)})}</p>)}
+        <p className="help-text">{t('labPacksBody')}</p>
+      </>}
     </div></div>}
     <form className="panel lab-form" onSubmit={submit}>
       <div className="lab-modes" role="radiogroup" aria-label={t('labMode')}>{MODES.map(({key: k, icon: Icon}) =>

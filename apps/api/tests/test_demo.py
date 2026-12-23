@@ -145,6 +145,7 @@ def test_the_administrator_runs_the_platform_and_nothing_else(client, tmp_path):
        '/admin/settings', '/admin/audit', '/admin/memberships', '/admin/member-plans', '/admin/member-renewals', '/admin/collections',
        '/admin/space-inquiries', '/admin/space-inquiries.csv', '/admin/spaces', '/admin/ai-studio', '/admin/artist-pool/runs',
        '/admin/north-america/interests', '/admin/north-america/interests.csv', '/admin/pilot/summary.csv', '/admin/ai-studio/costs.csv',
+       '/admin/ai-studio/packs',
        '/admin/billing/reconciliation',
        '/admin/agreement', '/admin/seo', '/admin/campaigns', '/ops/overview', '/ops/devices', '/ops/commands', '/ops/schedule-runs')
     overview = admin.get(f'{V1}/admin/overview').json()

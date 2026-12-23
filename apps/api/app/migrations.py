@@ -1104,6 +1104,26 @@ def m032_space_records(conn) -> None:
         'CREATE INDEX IF NOT EXISTS space_records_by_space ON space_service_records(space_id, created_at)'])
 
 
+
+def m033_ai_packs(conn) -> None:
+    """Pre-announced overage packs for active Studio periods; extras expire with the subscription."""
+    add_column(conn, 'ai_subscriptions', 'extra_images', 'INTEGER NOT NULL DEFAULT 0')
+    add_column(conn, 'ai_subscriptions', 'extra_video_seconds', 'INTEGER NOT NULL DEFAULT 0')
+    conn.script([f'''CREATE TABLE IF NOT EXISTS ai_packs (
+          id TEXT PRIMARY KEY,
+          name_zh TEXT NOT NULL,
+          name_en TEXT NOT NULL,
+          kind TEXT NOT NULL CHECK(kind IN ('image','video')),
+          units INTEGER NOT NULL CHECK(units > 0),
+          price_cents INTEGER NOT NULL CHECK(price_cents > 0),
+          currency TEXT NOT NULL DEFAULT 'CNY',
+          active INTEGER NOT NULL DEFAULT 1,
+          sort INTEGER NOT NULL DEFAULT 0,
+          created_at {F} NOT NULL,
+          updated_at {F} NOT NULL)''',
+        'CREATE INDEX IF NOT EXISTS ai_packs_active ON ai_packs(active, sort)'])
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -1137,6 +1157,7 @@ MIGRATIONS = [
     (30, 'space_lifecycle', m030_space_lifecycle),
     (31, 'ai_usage_cost', m031_ai_usage_cost),
     (32, 'space_records', m032_space_records),
+    (33, 'ai_packs', m033_ai_packs),
 ]
 
 

@@ -91,8 +91,10 @@ def lab(ctx: Ctx = Depends(artist)):
     with core.db() as conn:
         quota = ai_creator.quota_snapshot(conn, ctx.user_id)
         plan = ai_creator.studio_plan(conn)
+        packs = ai_creator.active_packs(conn)
     return {'configured': bool(studio_ai.api_key()), 'model': studio_ai.model_name(), 'jobs': [job_out(r) for r in rows],
             'video': {'configured': bool(video['api_key']), 'model': video['model'], 'durations': video['durations']}, 'quota': quota,
+            'packs': packs,
             'studio_plan': ({'code': plan['code'], 'name_zh': plan['name_zh'], 'name_en': plan['name_en'],
                              'price_cents': plan['price_cents'], 'currency': plan['currency'], 'images': plan['images'],
                              'video_seconds': plan['video_seconds'], 'days': plan['days']} if plan else None)}

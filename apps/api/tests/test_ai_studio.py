@@ -178,3 +178,43 @@ def test_ai_job_outcomes_and_failure_rate_are_reported(client, monkeypatch):
     assert item['jobs'] == data['jobs']
     csv = client.get(f'{V1}/admin/ai-studio/costs.csv').text
     assert 'jobs_failed' in csv and 'failure_rate' in csv and '0.5' in csv
+
+
+def test_admin_defines_and_sells_overage_packs_on_the_active_studio_period(client):
+    made = client.post(f'{V1}/admin/ai-studio/packs', json={'name_zh': '图片加量包', 'name_en': 'Image top-up',
+                                                             'kind': 'image', 'units': 10, 'price_cents': 3900})
+    assert made.status_code == 201, made.text
+    image_pack = made.json()
+    assert image_pack['id'].startswith('aip_') and image_pack['active'] is True and image_pack['units'] == 10
+    assert client.post(f'{V1}/admin/ai-studio/packs', json={'name_zh': '零元包', 'name_en': 'Zero',
+                                                             'kind': 'image', 'units': 1, 'price_cents': 0}).status_code == 422
+    assert client.post(f'{V1}/admin/ai-studio/packs', json={'name_zh': '  ', 'name_en': 'Blank',
+                                                             'kind': 'image', 'units': 1, 'price_cents': 100}).status_code == 422
+    video = client.post(f'{V1}/admin/ai-studio/packs', json={'name_zh': '视频加量包', 'name_en': 'Video top-up',
+                                                              'kind': 'video', 'units': 5, 'price_cents': 1900}).json()
+    painter = artist_client()
+    assert client.post(f"{V1}/admin/ai-studio/{_user_id(painter)}/pack", json={'pack_id': image_pack['id'],
+                                                                               'payment_reference': 'PACK-PAY'}).status_code == 409
+    assert _activate(client, painter).status_code == 201
+    bought = client.post(f"{V1}/admin/ai-studio/{_user_id(painter)}/pack", json={'pack_id': image_pack['id'],
+                                                                                 'payment_reference': 'PACK-PAY'})
+    assert bought.status_code == 201, bought.text
+    data = bought.json()
+    assert data['order']['product'] == 'ai_pack' and data['order']['amount_cents'] == 3900 and data['order']['status'] == 'paid'
+    assert data['pack']['id'] == image_pack['id'] and data['quota']['images'] == {'limit': 40, 'used': 0, 'remaining': 40}
+    assert data['quota']['extra'] == {'images': 10, 'video_seconds': 0}
+    video_bought = client.post(f"{V1}/admin/ai-studio/{_user_id(painter)}/pack", json={'pack_id': video['id'],
+                                                                                       'payment_reference': 'PACK-VIDEO'})
+    assert video_bought.status_code == 201 and video_bought.json()['quota']['video_seconds']['limit'] == 25
+    assert video_bought.json()['quota']['extra']['video_seconds'] == 5
+    lab = painter.get(f'{V1}/artist/lab').json()
+    assert {pack['id'] for pack in lab['packs']} == {image_pack['id'], video['id']}
+    assert image_pack['id'] in {pack['id'] for pack in client.get(f'{V1}/admin/ai-studio').json()['packs']}
+    assert client.patch(f"{V1}/admin/ai-studio/packs/{image_pack['id']}", json={'active': False}).json()['active'] is False
+    assert image_pack['id'] not in {pack['id'] for pack in painter.get(f'{V1}/artist/lab').json()['packs']}
+    unavailable = client.post(f"{V1}/admin/ai-studio/{_user_id(painter)}/pack", json={'pack_id': image_pack['id'],
+                                                                                      'payment_reference': 'NO'})
+    assert unavailable.status_code == 404 and unavailable.json()['detail'] == 'ai_pack_not_found'
+    other = artist_client('other-pack@example.org')
+    assert client.post(f"{V1}/admin/ai-studio/{_user_id(other)}/pack", json={'pack_id': video['id'],
+                                                                              'payment_reference': 'NO'}).json()['detail'] == 'ai_studio_required'
