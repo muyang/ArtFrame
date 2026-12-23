@@ -1832,6 +1832,82 @@
         "title": "PayoutRequest",
         "type": "object"
       },
+      "PilotAcceptRequest": {
+        "properties": {
+          "home_name": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Home Name",
+            "type": "string"
+          },
+          "locale": {
+            "default": "",
+            "maxLength": 5,
+            "title": "Locale",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Name",
+            "type": "string"
+          },
+          "password": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "title": "PilotAcceptRequest",
+        "type": "object"
+      },
+      "PilotInviteRequest": {
+        "properties": {
+          "city": {
+            "enum": [
+              "shanghai",
+              "hangzhou"
+            ],
+            "title": "City",
+            "type": "string"
+          },
+          "cohort_days": {
+            "enum": [
+              30,
+              90,
+              365
+            ],
+            "title": "Cohort Days",
+            "type": "integer"
+          },
+          "email": {
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "city",
+          "cohort_days"
+        ],
+        "title": "PilotInviteRequest",
+        "type": "object"
+      },
       "PlanRequest": {
         "properties": {
           "active": {
@@ -6410,6 +6486,124 @@
           }
         },
         "summary": "Overview",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/pilot-invites": {
+      "get": {
+        "operationId": "list_invites_api_v1_admin_pilot_invites_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Invites",
+        "tags": [
+          "Admin portal"
+        ]
+      },
+      "post": {
+        "operationId": "create_invite_api_v1_admin_pilot_invites_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PilotInviteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Invite",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/pilot-invites/{invite_id}": {
+      "delete": {
+        "operationId": "revoke_invite_api_v1_admin_pilot_invites__invite_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Invite",
         "tags": [
           "Admin portal"
         ]
@@ -11551,6 +11745,98 @@
         "summary": "Ops Schedule Runs",
         "tags": [
           "Ops portal"
+        ]
+      }
+    },
+    "/api/v1/pilot/invites/{token}": {
+      "get": {
+        "description": "Public: what is behind a pilot invitation link. Only the invited address and cohort are shown.",
+        "operationId": "preview_invite_api_v1_pilot_invites__token__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Invite",
+        "tags": [
+          "Pilot"
+        ]
+      }
+    },
+    "/api/v1/pilot/invites/{token}/accept": {
+      "post": {
+        "description": "Accept a pilot invitation: sign in an existing account or create a new one, then grant the cohort days.",
+        "operationId": "accept_invite_api_v1_pilot_invites__token__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PilotAcceptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Invite",
+        "tags": [
+          "Pilot"
         ]
       }
     },

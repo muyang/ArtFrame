@@ -1,0 +1,198 @@
+"""Pilot access for self-screen households.
+
+The 90-day plan is run in Shanghai and Hangzhou with invited households, not with open registration. An
+administrator creates a one-time link for an email address, city and trial length (30, 90 or 365 days). The
+invitee creates an account (or signs in to an existing account without a home), names the home, and receives
+the trial as a normal membership grant. The resulting membership, invitation and audit records are separate
+from billing, so an invitation can never be charged or mistaken for a hardware order.
+
+- `router` (mounted at /api/v1): public invitation preview and acceptance.
+- `admin` (mounted at /api/v1/admin, staff role 'admin', console origin only): create, list and revoke invites.
+"""
+from __future__ import annotations
+
+import secrets
+import time
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+
+from . import main as core
+from . import membership
+from .auth import (Ctx, attribute, audit, check_csrf, check_password_strength, client_ip, create_user, create_workspace,
+                   end_previous_session, limiter, load_session, normalize_email, platform_admin, platform_record,
+                   start_session, token_hash, verify_password)
+
+router = APIRouter(tags=['Pilot'])
+admin = APIRouter(tags=['Admin portal'])
+
+INVITE_TTL = 14 * 86400
+City = Literal['shanghai', 'hangzhou']
+Cohort = Literal[30, 90, 365]
+INVITE_FIELDS = ('id', 'email', 'name', 'city', 'country', 'cohort_days', 'note', 'created_at', 'expires_at',
+                 'accepted_at', 'accepted_user_id', 'accepted_workspace_id', 'revoked_at')
+
+
+def invite_status(row, now: Optional[float] = None) -> str:
+    now = time.time() if now is None else now
+    if row['accepted_at']:
+        return 'accepted'
+    if row['revoked_at']:
+        return 'revoked'
+    if row['expires_at'] <= now:
+        return 'expired'
+    return 'pending'
+
+
+def invite_out(row, now: Optional[float] = None) -> dict:
+    data = {k: row[k] for k in INVITE_FIELDS}
+    data['status'] = invite_status(row, now)
+    if 'accepted_workspace_name' in row.keys():
+        data['accepted_workspace_name'] = row['accepted_workspace_name']
+    return data
+
+
+def _existing_home(conn, email: str):
+    """The first home of an existing account, if any."""
+    user = conn.execute('SELECT id, name FROM users WHERE email=?', (email,)).fetchone()
+    if not user:
+        return None, None
+    home = conn.execute('SELECT workspace_id FROM memberships WHERE user_id=? ORDER BY created_at LIMIT 1', (user['id'],)).fetchone()
+    return user, home['workspace_id'] if home else None
+
+
+class PilotInviteRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    name: str = Field(default='', max_length=80)
+    city: City
+    cohort_days: Cohort
+    note: str = Field(default='', max_length=500)
+
+
+class PilotAcceptRequest(BaseModel):
+    name: str = Field(default='', max_length=80)
+    password: str = Field(default='', max_length=200)
+    home_name: str = Field(default='', max_length=80)
+    locale: str = Field(default='', max_length=5)
+
+
+@router.get('/pilot/invites/{token}')
+def preview_invite(token: str, request: Request):
+    """Public: what is behind a pilot invitation link. Only the invited address and cohort are shown."""
+    limiter.hit('pilot-preview:' + client_ip(request), 60, 3600)
+    with core.db() as conn:
+        row = conn.execute('''SELECT i.*, w.name AS accepted_workspace_name
+                              FROM pilot_invites i LEFT JOIN workspaces w ON w.id=i.accepted_workspace_id
+                              WHERE i.token_hash=? AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>?''',
+                           (token_hash(token), time.time())).fetchone()
+        if not row:
+            raise HTTPException(404, 'invitation_not_found')
+        user, home_id = _existing_home(conn, row['email'])
+        already_member = bool(user and home_id and membership.entitled(conn, home_id))
+    return {'email': row['email'], 'name': row['name'], 'city': row['city'], 'cohort_days': row['cohort_days'],
+            'has_account': bool(user), 'already_member': already_member}
+
+
+@router.post('/pilot/invites/{token}/accept', status_code=201)
+def accept_invite(token: str, req: PilotAcceptRequest, request: Request, response: Response):
+    """Accept a pilot invitation: sign in an existing account or create a new one, then grant the cohort days."""
+    check_csrf(request)
+    ip = client_ip(request)
+    limiter.hit('pilot-accept:' + ip, 20, 3600)
+    now = time.time()
+    session = load_session(request)  # before taking the write lock
+    with core.db() as conn:
+        conn.begin_immediate()
+        invite = conn.execute('''SELECT * FROM pilot_invites
+                                 WHERE token_hash=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?''',
+                              (token_hash(token), now)).fetchone()
+        if not invite:
+            raise HTTPException(404, 'invitation_not_found')
+        user = conn.execute('SELECT * FROM users WHERE email=?', (invite['email'],)).fetchone()
+        if user:
+            if user['disabled']:
+                raise HTTPException(403, 'user_disabled')
+            if not (session and session.user_id == user['id']):
+                if not req.password or not verify_password(req.password, user['password_hash']):
+                    raise HTTPException(401, 'invalid_credentials')
+            home = conn.execute('SELECT workspace_id FROM memberships WHERE user_id=? ORDER BY created_at LIMIT 1',
+                                (user['id'],)).fetchone()
+            if home:
+                workspace_id = home['workspace_id']
+                if membership.entitled(conn, workspace_id, now):
+                    raise HTTPException(409, 'pilot_already_member')
+            else:
+                home_name = req.home_name.strip() or (f"{user['name']} 的家" if (req.locale or 'zh').startswith('zh')
+                                                      else f"{user['name']}'s home")
+                workspace_id = create_workspace(conn, home_name, user['id'])
+            user_id, name = user['id'], user['name']
+        else:
+            name = req.name.strip()
+            if not name:
+                raise HTTPException(422, 'name_required')
+            check_password_strength(req.password)
+            locale = req.locale if req.locale in ('zh', 'en') else 'zh'
+            home_name = req.home_name.strip() or (f'{name} 的家' if locale == 'zh' else f"{name}'s home")
+            user_id = create_user(conn, invite['email'], name, req.password, invite['country'], locale)
+            attribute(conn, user_id, request)
+            workspace_id = create_workspace(conn, home_name, user_id)
+        membership.extend(conn, workspace_id, 'adjustment', invite['cohort_days'], reference='pilot:' + invite['id'],
+                          note=f"Pilot {invite['city']} · {invite['cohort_days']} days", actor=invite['created_by'], now=now)
+        conn.execute('UPDATE pilot_invites SET accepted_at=?,accepted_user_id=?,accepted_workspace_id=? WHERE id=?',
+                     (now, user_id, workspace_id, invite['id']))
+        audit(conn, workspace_id, user_id, 'pilot.invite_accepted', invite['id'],
+              {'email': invite['email'], 'city': invite['city'], 'cohort_days': invite['cohort_days']}, ip)
+        end_previous_session(conn, request)
+        start_session(conn, response, request, user_id, workspace_id)
+    return {'status': 'joined', 'workspace_id': workspace_id, 'membership_started': True,
+            'cohort_days': invite['cohort_days'], 'name': name}
+
+
+@admin.get('/pilot-invites')
+def list_invites(limit: int = 200, ctx: Ctx = Depends(platform_admin)):
+    limit = max(1, min(limit, 500))
+    with core.db() as conn:
+        rows = conn.execute('''SELECT i.*, w.name AS accepted_workspace_name
+                               FROM pilot_invites i LEFT JOIN workspaces w ON w.id=i.accepted_workspace_id
+                               ORDER BY i.created_at DESC LIMIT ?''', (limit,)).fetchall()
+    return {'items': [invite_out(r) for r in rows]}
+
+
+@admin.post('/pilot-invites', status_code=201)
+def create_invite(req: PilotInviteRequest, ctx: Ctx = Depends(platform_admin)):
+    email = normalize_email(req.email)
+    limiter.hit('pilot-invite:' + ctx.user_id, 30, 3600)
+    now = time.time()
+    with core.db() as conn:
+        user, home_id = _existing_home(conn, email)
+        if user and home_id and membership.entitled(conn, home_id):
+            raise HTTPException(409, 'pilot_already_member')
+        conn.begin_immediate()
+        conn.execute('UPDATE pilot_invites SET revoked_at=? WHERE email=? AND accepted_at IS NULL AND revoked_at IS NULL',
+                     (now, email))
+        invite_id, token = 'pin_' + secrets.token_hex(10), secrets.token_urlsafe(32)
+        conn.execute('''INSERT INTO pilot_invites(id,token_hash,email,name,city,cohort_days,note,created_by,created_at,expires_at)
+                        VALUES(?,?,?,?,?,?,?,?,?,?)''',
+                     (invite_id, token_hash(token), email, req.name.strip(), req.city, req.cohort_days, req.note.strip(),
+                      ctx.user_id, now, now + INVITE_TTL))
+        platform_record(ctx, 'pilot.invite_created', invite_id,
+                        {'email': email, 'city': req.city, 'cohort_days': req.cohort_days}, conn=conn)
+        row = conn.execute('''SELECT i.*, w.name AS accepted_workspace_name
+                              FROM pilot_invites i LEFT JOIN workspaces w ON w.id=i.accepted_workspace_id
+                              WHERE i.id=?''', (invite_id,)).fetchone()
+    return {**invite_out(row), 'token': token, 'path': f'/pilot?token={token}'}
+
+
+@admin.delete('/pilot-invites/{invite_id}')
+def revoke_invite(invite_id: str, ctx: Ctx = Depends(platform_admin)):
+    now = time.time()
+    with core.db() as conn:
+        row = conn.execute('SELECT * FROM pilot_invites WHERE id=?', (invite_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, 'invitation_not_found')
+        if row['accepted_at']:
+            raise HTTPException(409, 'invitation_already_accepted')
+        conn.execute('UPDATE pilot_invites SET revoked_at=? WHERE id=? AND revoked_at IS NULL', (now, invite_id))
+        platform_record(ctx, 'pilot.invite_revoked', invite_id, {'email': row['email']}, conn=conn)
+    return {'status': 'revoked'}

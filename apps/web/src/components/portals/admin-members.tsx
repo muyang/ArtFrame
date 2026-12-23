@@ -12,6 +12,7 @@ import {Ban, Check, ChevronRight, Plus, Save, Search, Trash2} from 'lucide-react
 import {api, errorKey, formatMoney, formatTime, MembershipState} from '@/lib/api';
 import {Drawer, Kpi, Pager, useDebounced} from '../shell/ui';
 import {formatDay} from '../shell/gallery';
+import {PilotInvitesPanel} from './admin-pilot';
 
 type RenewalStatus = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
 type Renewal = {id: string; number: string; workspace_id: string; plan_name_zh: string; plan_name_en: string; days: number; price_cents: number; status: RenewalStatus;
@@ -25,7 +26,7 @@ type MemberEvent = {id: string; kind: 'activation' | 'renewal' | 'adjustment'; d
 type MemberDetail = Member & {events: MemberEvent[]; renewals: Renewal[]};
 type Plan = {id: string; name_zh: string; name_en: string; summary_zh: string; summary_en: string; days: number; price_cents: number; active: boolean; sort: number};
 
-const VIEWS = ['renewals', 'members', 'plans'] as const;
+const VIEWS = ['renewals', 'members', 'plans', 'pilot'] as const;
 type View = typeof VIEWS[number];
 const RENEWAL_TAG: Record<RenewalStatus, string> = {pending: 'tag-pending', confirmed: 'tag-approved', rejected: 'tag-bad', cancelled: 'tag-muted'};
 export const STATE_TAG: Record<MembershipState, string> = {active: 'tag-approved', expiring: 'tag-pending', grace: 'tag-bad', expired: 'tag-muted', none: 'tag-muted'};
@@ -42,6 +43,7 @@ export function MembersPanel({pending, ...shared}: Shared & {pending: number}) {
     {view === 'renewals' && <RenewalQueue {...shared}/>}
     {view === 'members' && <MemberList {...shared}/>}
     {view === 'plans' && <PlanList onNotice={shared.onNotice}/>}
+    {view === 'pilot' && <PilotInvitesPanel onNotice={shared.onNotice}/>}
   </section>;
 }
 

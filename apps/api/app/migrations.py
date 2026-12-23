@@ -781,6 +781,33 @@ def m019_miowl_brand(conn) -> None:
                     WHERE key='seo' AND value LIKE '%Miowl ArtFrame%'""")
 
 
+def m020_pilot_invites(conn) -> None:
+    """Pilot access for self-screen households: one-time invitations with a named trial cohort.
+
+    The first cohort is Shanghai / Hangzhou. An invitation is consumed by one account and one home;
+    the days and city are kept with the invitation so the 30 / 90 / 365 day comparison stays auditable
+    even though the grant itself is recorded in the normal membership history.
+    """
+    conn.script([f'''CREATE TABLE IF NOT EXISTS pilot_invites (
+          id TEXT PRIMARY KEY,
+          token_hash TEXT NOT NULL UNIQUE,
+          email TEXT NOT NULL,
+          name TEXT NOT NULL DEFAULT '',
+          city TEXT NOT NULL CHECK(city IN ('shanghai','hangzhou')),
+          country TEXT NOT NULL DEFAULT 'CN',
+          cohort_days INTEGER NOT NULL CHECK(cohort_days IN (30,90,365)),
+          note TEXT NOT NULL DEFAULT '',
+          created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+          created_at {F} NOT NULL,
+          expires_at {F} NOT NULL,
+          accepted_at {F},
+          accepted_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+          accepted_workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL,
+          revoked_at {F})''',
+        'CREATE INDEX IF NOT EXISTS pilot_invites_by_email ON pilot_invites(email)',
+        'CREATE INDEX IF NOT EXISTS pilot_invites_by_created ON pilot_invites(created_at)'])
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -801,6 +828,7 @@ MIGRATIONS = [
     (17, 'categories_and_ai', m017_categories_and_ai),
     (18, 'concept_store', m018_concept_store),
     (19, 'miowl_brand', m019_miowl_brand),
+    (20, 'pilot_invites', m020_pilot_invites),
 ]
 
 
