@@ -15,7 +15,8 @@
 | 7 日活跃家庭 | 最近 7 天有非继续型播放事件的已加入家庭数 | `playback_events` | 仅登录、仅上传、仅配对 |
 | 已确认付款家庭 / 金额 | 已加入家庭中至少有一笔已收款会员订单的家庭数和金额 | `billing_orders`（product=membership, status=paid） | 待付款、取消、免费赠期、内部测试 |
 | 艺术家 / 已发布作品 | 有已批准作品的去重艺术家账号数 / 已批准艺术家作品数 | `artworks`（source=artist, catalog_status=approved） | 待审、拒绝、平台示例、用户私有上传 |
-| 硬件试用登记 | 去重邮箱的硬件试用登记数 | `store_trials` | 其中不是预订单；预订单字段尚未上线 |
+| 硬件试用登记 | 去重邮箱的硬件试用登记数 | `store_trials` | 其中不全是预订单 |
+| 硬件预订单意向台数 | 勾选预订单意向记录的 `SUM(quantity)` | `store_trials` | 未勾选意向；不是订单/收入 |
 | 已启用空间 | `spaces.status='active'` 的空间数 | `spaces` | onboarding、询价、已暂停/已结束 |
 | 付费创作者 | 有效 Studio 订阅且本订阅期至少一次成功生成的创作者账号数 | `ai_subscriptions` + `ai_usage`（`status='consumed'`） | 只有免费预览、只有订阅但无成功生成、内部账号 |
 

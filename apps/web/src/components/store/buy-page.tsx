@@ -26,9 +26,12 @@ export default function BuyPage() {
   const [quantity, setQuantity] = useState(1);
   const [name, setName] = useState(''), [phone, setPhone] = useState(''), [address, setAddress] = useState(''), [note, setNote] = useState('');
   const [email, setEmail] = useState(''), [city, setCity] = useState('');
+  const [preorder, setPreorder] = useState(false), [trialQuantity, setTrialQuantity] = useState('1'), [targetPrice, setTargetPrice] = useState('');
+  const [targetCurrency, setTargetCurrency] = useState<'CNY' | 'USD'>(locale === 'zh' ? 'CNY' : 'USD');
+  const [installMode, setInstallMode] = useState('wall'), [wallSize, setWallSize] = useState(''), [deliveryWindow, setDeliveryWindow] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [placed, setPlaced] = useState<Order | null>(null);
-  const [trialDone, setTrialDone] = useState<{name: string; email: string} | null>(null);
+  const [trialDone, setTrialDone] = useState<{name: string; email: string; preorder: boolean} | null>(null);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('product');
@@ -58,8 +61,10 @@ export default function BuyPage() {
     if (!product) return;
     setBusy(true); setError('');
     try {
-      await api('/api/store/trials', {product_id: product.id, name: name.trim(), email: email.trim(), phone: phone.trim(), city: city.trim(), note: note.trim()});
-      setTrialDone({name: name.trim(), email: email.trim()});
+      await api('/api/store/trials', {product_id: product.id, name: name.trim(), email: email.trim(), phone: phone.trim(), city: city.trim(), note: note.trim(),
+        preorder, ...(preorder ? {quantity: Number(trialQuantity), target_price_cents: Math.round(Number(targetPrice) * 100), target_currency: targetCurrency,
+          install_mode: installMode, wall_size: wallSize.trim(), delivery_window: deliveryWindow.trim()} : {})});
+      setTrialDone({name: name.trim(), email: email.trim(), preorder});
       window.scrollTo({top: 0});
     } catch (e) {setError(errorKey(e));} finally {setBusy(false);}
   }
@@ -72,7 +77,7 @@ export default function BuyPage() {
     <section className="order-done">
       <CircleCheck size={40} strokeWidth={1.5}/>
       <h1>{t('trialDoneTitle')}</h1>
-      <p>{t('trialDoneBody', {name: trialDone.name, email: trialDone.email})}</p>
+      <p>{t(trialDone.preorder ? 'trialDonePreorderBody' : 'trialDoneBody', {name: trialDone.name, email: trialDone.email})}</p>
       <p className="help-text">{t('trialNoOrder')}</p>
       <div className="store-actions-row">
         <a className="store-button primary" href={`/${locale}/frames`}>{t('trialDoneBack')}</a>
@@ -125,6 +130,19 @@ export default function BuyPage() {
             <label className="field-label">{t('trialPhone')}<input type="tel" maxLength={30} value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" placeholder="138 0000 0000"/></label>
             <label className="field-label">{t('trialCity')}<input maxLength={80} value={city} onChange={e => setCity(e.target.value)} autoComplete="address-level2"/></label>
             <label className="field-label">{t('trialNote')}<textarea rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder={t('trialNotePlaceholder')}/></label>
+            <label className="check-row"><input type="checkbox" checked={preorder} onChange={e => setPreorder(e.target.checked)}/><span>{t('trialPreorderCheck')}</span></label>
+            {preorder && <div className="trial-preorder">
+              <strong>{t('trialPreorderTitle')}</strong>
+              <p className="help-text">{t('trialPreorderNote')}</p>
+              <div className="trial-preorder-grid">
+                <label className="field-label">{t('trialQuantity')}<input required type="number" min={1} max={20} value={trialQuantity} onChange={e => setTrialQuantity(e.target.value)}/></label>
+                <label className="field-label">{t('trialTargetPrice')}<input required type="number" min={1} step={1} value={targetPrice} onChange={e => setTargetPrice(e.target.value)}/></label>
+                <label className="field-label">{t('trialCurrency')}<select value={targetCurrency} onChange={e => setTargetCurrency(e.target.value as 'CNY' | 'USD')}><option value="CNY">CNY</option><option value="USD">USD</option></select></label>
+                <label className="field-label">{t('trialInstallMode')}<select value={installMode} onChange={e => setInstallMode(e.target.value)}><option value="wall">{t('trialInstall_wall')}</option><option value="desk">{t('trialInstall_desk')}</option><option value="stand">{t('trialInstall_stand')}</option><option value="other">{t('trialInstall_other')}</option></select></label>
+                <label className="field-label trial-preorder-wide">{t('trialWallSize')}<input maxLength={160} value={wallSize} onChange={e => setWallSize(e.target.value)} placeholder={t('trialWallSizePlaceholder')}/></label>
+                <label className="field-label trial-preorder-wide">{t('trialDeliveryWindow')}<input maxLength={80} value={deliveryWindow} onChange={e => setDeliveryWindow(e.target.value)} placeholder={t('trialDeliveryWindowPlaceholder')}/></label>
+              </div>
+            </div>}
             {error && <p className="form-error" role="alert">{message(error)}</p>}
             <button className="store-button primary wide" disabled={busy}>{t(busy ? 'sending' : 'trialSubmit')}</button>
             <p className="help-text">{t('trialPrivacy')}</p>

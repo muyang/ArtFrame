@@ -1344,7 +1344,7 @@ export interface paths {
         };
         /**
          * Trials
-         * @description People who asked to try a concept prototype, newest first.
+         * @description People who asked to try a concept prototype, newest first; optionally only future-purchase intents.
          */
         get: operations["trials_api_v1_admin_trials_get"];
         put?: never;
@@ -5812,8 +5812,19 @@ export interface components {
              * @default
              */
             city: string;
+            /**
+             * Delivery Window
+             * @default
+             */
+            delivery_window: string;
             /** Email */
             email: string;
+            /**
+             * Install Mode
+             * @default
+             * @enum {string}
+             */
+            install_mode: "" | "wall" | "desk" | "stand" | "other";
             /** Name */
             name: string;
             /**
@@ -5826,8 +5837,31 @@ export interface components {
              * @default
              */
             phone: string;
+            /**
+             * Preorder
+             * @default false
+             */
+            preorder: boolean;
             /** Product Id */
             product_id: string;
+            /**
+             * Quantity
+             * @default 0
+             */
+            quantity: number;
+            /**
+             * Target Currency
+             * @default CNY
+             * @enum {string}
+             */
+            target_currency: "CNY" | "USD";
+            /** Target Price Cents */
+            target_price_cents?: number | null;
+            /**
+             * Wall Size
+             * @default
+             */
+            wall_size: string;
         };
         /** UiModeRequest */
         UiModeRequest: {
@@ -8631,6 +8665,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                preorder?: boolean | null;
                 limit?: number;
                 offset?: number;
             };
@@ -8664,6 +8699,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                preorder?: boolean | null;
             };
             header?: never;
             path?: never;

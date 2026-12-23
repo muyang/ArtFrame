@@ -205,6 +205,8 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
         published = count("SELECT COUNT(*) FROM artworks WHERE source='artist' AND catalog_status='approved'")
         pending_works = count("SELECT COUNT(*) FROM artworks WHERE source='artist' AND catalog_status='pending'")
         hardware = count('SELECT COUNT(DISTINCT email) FROM store_trials')
+        preorder_leads = count('SELECT COUNT(DISTINCT email) FROM store_trials WHERE preorder=1')
+        preorder_units = count('SELECT COALESCE(SUM(quantity),0) FROM store_trials WHERE preorder=1')
         spaces_active = count("SELECT COUNT(*) FROM spaces WHERE status='active'")
         spaces_onboarding = count("SELECT COUNT(*) FROM spaces WHERE status='onboarding'")
         spaces_new = count("SELECT COUNT(*) FROM space_inquiries WHERE status='new'")
@@ -224,7 +226,7 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
         'homes': {'accepted': homes, 'active_members': active_members, 'first_play': first_play,
                   'active_7d': active_7d, 'paid': int(paid['homes']), 'paid_cents': int(paid['cents'])},
         'content': {'artists': artists, 'published': published, 'pending_review': pending_works},
-        'hardware': {'trial_registrations': hardware},
+        'hardware': {'trial_registrations': hardware, 'preorder_leads': preorder_leads, 'preorder_units': preorder_units},
         'spaces': {'active': spaces_active, 'onboarding': spaces_onboarding, 'new_inquiries': spaces_new},
         'ai_creators': {'active': ai_active, 'paid': ai_paid},
     }

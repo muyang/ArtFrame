@@ -1029,6 +1029,18 @@ def m026_artist_pool(conn) -> None:
         'CREATE INDEX IF NOT EXISTS artist_pool_allocations_by_artist ON artist_pool_allocations(artist_user_id)'])
 
 
+
+def m027_trial_preorders(conn) -> None:
+    """Hardware preorder intent on a concept-prototype trial registration; no order, deposit or reservation."""
+    add_column(conn, 'store_trials', 'preorder', 'INTEGER NOT NULL DEFAULT 0')
+    add_column(conn, 'store_trials', 'quantity', 'INTEGER NOT NULL DEFAULT 0')
+    add_column(conn, 'store_trials', 'target_price_cents', 'INTEGER')
+    add_column(conn, 'store_trials', 'target_currency', "TEXT NOT NULL DEFAULT 'CNY'")
+    add_column(conn, 'store_trials', 'install_mode', "TEXT NOT NULL DEFAULT ''")
+    add_column(conn, 'store_trials', 'wall_size', "TEXT NOT NULL DEFAULT ''")
+    add_column(conn, 'store_trials', 'delivery_window', "TEXT NOT NULL DEFAULT ''")
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -1056,6 +1068,7 @@ MIGRATIONS = [
     (24, 'space_subscriptions', m024_space_subscriptions),
     (25, 'ai_studio', m025_ai_studio),
     (26, 'artist_pool', m026_artist_pool),
+    (27, 'trial_preorders', m027_trial_preorders),
 ]
 
 

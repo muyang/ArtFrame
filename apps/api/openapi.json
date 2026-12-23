@@ -3622,10 +3622,28 @@
             "title": "City",
             "type": "string"
           },
+          "delivery_window": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Delivery Window",
+            "type": "string"
+          },
           "email": {
             "maxLength": 254,
             "minLength": 3,
             "title": "Email",
+            "type": "string"
+          },
+          "install_mode": {
+            "default": "",
+            "enum": [
+              "",
+              "wall",
+              "desk",
+              "stand",
+              "other"
+            ],
+            "title": "Install Mode",
             "type": "string"
           },
           "name": {
@@ -3646,10 +3664,50 @@
             "title": "Phone",
             "type": "string"
           },
+          "preorder": {
+            "default": false,
+            "title": "Preorder",
+            "type": "boolean"
+          },
           "product_id": {
             "maxLength": 64,
             "minLength": 1,
             "title": "Product Id",
+            "type": "string"
+          },
+          "quantity": {
+            "default": 0,
+            "maximum": 20.0,
+            "minimum": 0.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "target_currency": {
+            "default": "CNY",
+            "enum": [
+              "CNY",
+              "USD"
+            ],
+            "title": "Target Currency",
+            "type": "string"
+          },
+          "target_price_cents": {
+            "anyOf": [
+              {
+                "maximum": 100000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Price Cents"
+          },
+          "wall_size": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Wall Size",
             "type": "string"
           }
         },
@@ -8093,7 +8151,7 @@
     },
     "/api/v1/admin/trials": {
       "get": {
-        "description": "People who asked to try a concept prototype, newest first.",
+        "description": "People who asked to try a concept prototype, newest first; optionally only future-purchase intents.",
         "operationId": "trials_api_v1_admin_trials_get",
         "parameters": [
           {
@@ -8104,6 +8162,22 @@
               "default": "",
               "title": "Q",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preorder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preorder"
             }
           },
           {
@@ -8165,6 +8239,22 @@
               "default": "",
               "title": "Q",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preorder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preorder"
             }
           }
         ],

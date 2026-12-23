@@ -1186,3 +1186,9 @@ button.we-card-head{cursor:pointer}
 .pool-form .order-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 @media (max-width:900px){.pool-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){.pool-form-grid{grid-template-columns:1fr}}
+
+.trial-preorder{margin-top:14px;padding:15px;border:1px solid #e6dfd2;border-radius:14px;background:#fbf9f4}
+.trial-preorder>strong{font-size:14px}
+.trial-preorder-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.trial-preorder-wide{grid-column:1/-1}
+@media (max-width:560px){.trial-preorder-grid{grid-template-columns:1fr}.trial-preorder-wide{grid-column:auto}}

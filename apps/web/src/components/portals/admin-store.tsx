@@ -198,20 +198,24 @@ function ProductDrawer({product, works, onClose, onSaved, onNotice}: {product: A
 // ---------------------------------------------------------------- trial registrations
 
 type Trial = {id: string; product_id: string; product_name_zh: string; product_name_en: string; name: string; email: string; phone: string;
-  city: string; note: string; ref_code: string; created_at: number};
+  city: string; note: string; ref_code: string; created_at: number; preorder: number; quantity: number; target_price_cents: number | null;
+  target_currency: string; install_mode: string; wall_size: string; delivery_window: string};
 type Trials = {total: number; items: Trial[]};
 
 /** Registrations of interest in a concept prototype. Read-only: there is no order, payment or stock behind one. */
 export function TrialsPanel({onNotice}: {onNotice: (k: string) => void}) {
   const t = useTranslations();
   const locale = useLocale();
-  const [query, setQuery] = useState(''), [data, setData] = useState<Trials | null>(null);
+  const [query, setQuery] = useState(''), [preorderOnly, setPreorderOnly] = useState(false), [data, setData] = useState<Trials | null>(null);
   const q = useDebounced(query);
   const load = useCallback(async () => {
-    try {setData(await api<Trials>(`/api/admin/trials?${new URLSearchParams({q, limit: '500'})}`));} catch (e) {onNotice(errorKey(e));}
-  }, [q, onNotice]);
+    const params: Record<string, string> = {q, limit: '500'};
+    if (preorderOnly) params.preorder = 'true';
+    try {setData(await api<Trials>(`/api/admin/trials?${new URLSearchParams(params)}`));} catch (e) {onNotice(errorKey(e));}
+  }, [q, preorderOnly, onNotice]);
   useEffect(() => {void load();}, [load]);
-  const exportCsv = () => downloadFile(`/api/admin/trials.csv?${new URLSearchParams({q})}`, 'miowl-trials.csv').catch(e => onNotice(errorKey(e)));
+  const exportCsv = () => downloadFile(`/api/admin/trials.csv?${new URLSearchParams({q, ...(preorderOnly ? {preorder: 'true'} : {})})}`, 'miowl-trials.csv').catch(e => onNotice(errorKey(e)));
+  const target = (item: Trial) => item.target_price_cents === null ? '—' : new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {style: 'currency', currency: item.target_currency}).format(item.target_price_cents / 100);
   return <section>
     <div className="toolbar">
       <p className="muted toolbar-note">{t('trialsHint')}</p>
@@ -219,10 +223,11 @@ export function TrialsPanel({onNotice}: {onNotice: (k: string) => void}) {
     </div>
     <div className="toolbar">
       <label className="search-field"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('trialsSearch')} aria-label={t('trialsSearch')}/></label>
+      <label className="check-row"><input type="checkbox" checked={preorderOnly} onChange={e => setPreorderOnly(e.target.checked)}/>{t('trialsFilterPreorder')}</label>
       {data && <p className="muted toolbar-end">{t('trialsTotal', {count: data.total})}</p>}
     </div>
-    <div className="list-table" style={{'--cols': 'minmax(120px,.9fr) minmax(190px,1.5fr) minmax(100px,.8fr) minmax(150px,1.2fr) minmax(160px,1.4fr)'} as React.CSSProperties}>
-      <div className="list-row head"><span>{t('trialColumnCreated')}</span><span>{t('trialColumnContact')}</span><span>{t('trialColumnCity')}</span><span>{t('trialColumnProduct')}</span><span>{t('trialColumnNote')}</span></div>
+    <div className="list-table" style={{'--cols': 'minmax(110px,.8fr) minmax(185px,1.4fr) minmax(90px,.65fr) minmax(145px,1.1fr) minmax(135px,1fr) minmax(145px,1.1fr)'} as React.CSSProperties}>
+      <div className="list-row head"><span>{t('trialColumnCreated')}</span><span>{t('trialColumnContact')}</span><span>{t('trialColumnCity')}</span><span>{t('trialColumnProduct')}</span><span>{t('trialsPreorder')}</span><span>{t('trialColumnNote')}</span></div>
       {!data ? <p className="list-empty">{t('loading')}</p>
         : data.items.length === 0 ? <p className="list-empty">{t(q ? 'trialsSearchEmpty' : 'trialsNone')}</p>
         : data.items.map(item => <div key={item.id} className="list-row">
@@ -230,6 +235,7 @@ export function TrialsPanel({onNotice}: {onNotice: (k: string) => void}) {
           <span><strong>{item.name}</strong><small>{item.email}{item.phone ? ` · ${item.phone}` : ''}</small></span>
           <span>{item.city || '—'}</span>
           <span>{pick(locale, item.product_name_zh, item.product_name_en)}</span>
+          <span>{item.preorder ? <><strong>× {item.quantity} · {target(item)}</strong><small>{item.install_mode ? t(`trialInstall_${item.install_mode}`) : ''}{item.wall_size ? ` · ${item.wall_size}` : ''}{item.delivery_window ? ` · ${item.delivery_window}` : ''}</small></> : '—'}</span>
           <span>{item.note || '—'}</span>
         </div>)}
     </div>
