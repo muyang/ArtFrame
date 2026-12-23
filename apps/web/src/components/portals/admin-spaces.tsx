@@ -1,58 +1,109 @@
 'use client';
-/** The B2B inquiry pipeline: what venues asked for, and the follow-up state. */
+/** The B2B inquiry pipeline and managed space subscriptions. */
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {Download} from 'lucide-react';
 import {api, downloadFile, errorKey, formatTime} from '@/lib/api';
 import Modal from '../modal';
+import {formatDay} from '../shell/gallery';
 import {Kpi} from '../shell/ui';
 
 const STATUSES = ['new', 'contacted', 'qualified', 'won', 'lost'] as const;
 type SpaceInquiry = {id: string; company: string; contact_name: string; email: string; phone: string; city: string;
   market: 'cn' | 'na'; venue_type: string; screens: number; message: string; status: typeof STATUSES[number]; notes: string;
-  source: string; consent_at: number; created_at: number; updated_at: number};
+  source: string; consent_at: number; created_at: number; updated_at: number; space_id?: string | null};
 type Spaces = {items: SpaceInquiry[]; counts: Record<string, number>; total: number};
+type SpaceOrder = {id: string; number: string; description_zh: string; description_en: string; amount_cents: number; currency: string;
+  status: string; provider: string; provider_ref: string; created_at: number; paid_at: number | null; kind: string;
+  period_start: number | null; period_end: number | null; space_id: string | null};
+type Space = {id: string; inquiry_id: string; name: string; contact_name: string; email: string; phone: string; city: string;
+  market: 'cn' | 'na'; workspace_id: string; workspace_name: string; status: string; currency: string; setup_fee_cents: number;
+  monthly_fee_cents: number; screen_limit: number; commercial_terms: string; notes: string; period_start: number | null;
+  period_end: number | null; started_at: number | null; created_at: number; updated_at: number; orders: SpaceOrder[]};
+type SpaceList = {items: Space[]; counts: Record<string, number>; total: number};
 
 export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => void; onChanged: () => void}) {
   const t = useTranslations();
   const locale = useLocale();
   const [data, setData] = useState<Spaces | null>(null);
+  const [spaces, setSpaces] = useState<SpaceList | null>(null);
   const [filter, setFilter] = useState('');
   const [selected, setSelected] = useState<SpaceInquiry | null>(null);
+  const [busySpace, setBusySpace] = useState('');
   const load = useCallback(async () => {
-    try {setData(await api<Spaces>('/api/admin/space-inquiries'));} catch (e) {onNotice(errorKey(e));}
+    try {
+      const [inquiries, active] = await Promise.all([api<Spaces>('/api/admin/space-inquiries'), api<SpaceList>('/api/admin/spaces')]);
+      setData(inquiries); setSpaces(active);
+    } catch (e) {onNotice(errorKey(e));}
   }, [onNotice]);
   useEffect(() => {void load();}, [load]);
   const shown = data ? (filter ? data.items.filter(row => row.status === filter) : data.items) : [];
   const tone = (status: string) => status === 'new' ? 'pending' : status === 'won' ? 'approved' : status === 'lost' ? 'bad' : 'muted';
-  return <section>
-    <div className="toolbar">
-      <p className="muted toolbar-note">{t('adminIntro_spaces')}</p>
-      <label className="toolbar-filter"><span className="visually-hidden">{t('spaceInquiryStatus')}</span>
-        <select value={filter} onChange={e => setFilter(e.target.value)}><option value="">{t('allStatuses')}</option>{STATUSES.map(s => <option key={s} value={s}>{t(`spaceStatus_${s}`)}</option>)}</select></label>
-      <button className="button primary toolbar-end" onClick={() => void downloadFile('/api/admin/space-inquiries.csv', 'miowl-space-inquiries.csv').catch(e => onNotice(errorKey(e)))}>
-        <Download size={16}/>{t('usageExport')}</button>
-    </div>
-    {data && <section className="kpi-grid">
-      <Kpi label={t('spacesNew')} value={data.counts.new || 0}/>
-      <Kpi label={t('spacesQualified')} value={data.counts.qualified || 0}/>
-      <Kpi label={t('spacesWon')} value={data.counts.won || 0}/>
-    </section>}
-    <div className="list-table" style={{'--cols': 'minmax(112px,.7fr) minmax(200px,1.5fr) minmax(150px,1.1fr) minmax(70px,.45fr) minmax(120px,.8fr) minmax(84px,.5fr)'} as React.CSSProperties}>
-      <div className="list-row head"><span>{t('spaceInquiryWhen')}</span><span>{t('spaceInquiryCompany')}</span><span>{t('spaceInquiryMarket')} / {t('spaceInquiryCity')}</span><span>{t('spaceInquiryScreens')}</span><span>{t('spaceInquiryStatus')}</span><span/></div>
-      {!data ? <p className="list-empty">{t('loading')}</p>
-        : shown.length === 0 ? <p className="list-empty">{t('spaceInquiryEmpty')}</p>
-        : shown.map(row => <div key={row.id} className="list-row">
-          <span>{formatTime(locale, row.created_at)}<small>{row.id}</small></span>
-          <span>{row.company}<small>{row.contact_name} · {row.email}</small></span>
-          <span>{t(`spacesMarket_${row.market}`)}<small>{row.city || '—'}{row.venue_type ? ` · ${row.venue_type}` : ''}</small></span>
-          <span className="num">{row.screens}</span>
-          <span><span className={`tag tag-${tone(row.status)}`}>{t(`spaceStatus_${row.status}`)}</span></span>
-          <span><button type="button" className="button small" onClick={() => setSelected(row)}>{t('spaceInquiryOpen')}</button></span>
-        </div>)}
-    </div>
+  const spaceTone = (status: string) => status === 'active' ? 'approved' : status === 'onboarding' ? 'pending' : status === 'ended' ? 'bad' : 'muted';
+  const orderTone = (status: string) => status === 'paid' ? 'approved' : status === 'pending' ? 'pending' : status === 'refunded' ? 'bad' : 'muted';
+  async function nextInvoice(space: Space) {
+    setBusySpace(space.id);
+    try {await api(`/api/admin/spaces/${space.id}/invoices`, {}); onNotice('spaceInvoiceCreated'); await load();}
+    catch (e) {onNotice(errorKey(e));} finally {setBusySpace('');}
+  }
+  return <>
+    <section>
+      <div className="toolbar">
+        <p className="muted toolbar-note">{t('adminIntro_spaces')}</p>
+        <label className="toolbar-filter"><span className="visually-hidden">{t('spaceInquiryStatus')}</span>
+          <select value={filter} onChange={e => setFilter(e.target.value)}><option value="">{t('allStatuses')}</option>{STATUSES.map(s => <option key={s} value={s}>{t(`spaceStatus_${s}`)}</option>)}</select></label>
+        <button className="button primary toolbar-end" onClick={() => void downloadFile('/api/admin/space-inquiries.csv', 'miowl-space-inquiries.csv').catch(e => onNotice(errorKey(e)))}>
+          <Download size={16}/>{t('usageExport')}</button>
+      </div>
+      {data && <section className="kpi-grid">
+        <Kpi label={t('spacesNew')} value={data.counts.new || 0}/>
+        <Kpi label={t('spacesQualified')} value={data.counts.qualified || 0}/>
+        <Kpi label={t('spacesWon')} value={data.counts.won || 0}/>
+      </section>}
+      <div className="list-table" style={{'--cols': 'minmax(112px,.7fr) minmax(200px,1.5fr) minmax(150px,1.1fr) minmax(70px,.45fr) minmax(120px,.8fr) minmax(84px,.5fr)'} as React.CSSProperties}>
+        <div className="list-row head"><span>{t('spaceInquiryWhen')}</span><span>{t('spaceInquiryCompany')}</span><span>{t('spaceInquiryMarket')} / {t('spaceInquiryCity')}</span><span>{t('spaceInquiryScreens')}</span><span>{t('spaceInquiryStatus')}</span><span/></div>
+        {!data ? <p className="list-empty">{t('loading')}</p>
+          : shown.length === 0 ? <p className="list-empty">{t('spaceInquiryEmpty')}</p>
+          : shown.map(row => <div key={row.id} className="list-row">
+            <span>{formatTime(locale, row.created_at)}<small>{row.id}</small></span>
+            <span>{row.company}<small>{row.contact_name} · {row.email}</small></span>
+            <span>{t(`spacesMarket_${row.market}`)}<small>{row.city || '—'}{row.venue_type ? ` · ${row.venue_type}` : ''}</small></span>
+            <span className="num">{row.screens}</span>
+            <span><span className={`tag tag-${tone(row.status)}`}>{t(`spaceStatus_${row.status}`)}</span></span>
+            <span><button type="button" className="button small" onClick={() => setSelected(row)}>{t('spaceInquiryOpen')}</button></span>
+          </div>)}
+      </div>
+    </section>
+    <section className="team-section">
+      <div className="section-heading"><div><h2>{t('spacesActiveTitle')}</h2><p>{t('spacesActiveBody')}</p></div></div>
+      <p className="help-text">{t('spaceBillingHint')}</p>
+      <div className="list-table" style={{'--cols': 'minmax(190px,1.3fr) minmax(150px,1fr) minmax(98px,.65fr) minmax(190px,1.2fr) minmax(120px,.8fr) minmax(110px,.7fr)'} as React.CSSProperties}>
+        <div className="list-row head"><span>{t('spaceInquiryCompany')}</span><span>{t('spaceWorkspace')}</span><span>{t('spaceInquiryStatus')}</span><span>{t('spaceSetup')} / {t('spaceMonthly')}</span><span>{t('spacePeriodEnd')}</span><span/></div>
+        {!spaces ? <p className="list-empty">{t('loading')}</p>
+          : spaces.items.length === 0 ? <p className="list-empty">{t('spacesActiveEmpty')}</p>
+          : spaces.items.map(row => {
+            const setup = row.orders.find(order => order.kind === 'setup');
+            const months = row.orders.filter(order => order.kind === 'monthly');
+            const pendingMonthly = months.some(order => order.status === 'pending');
+            const monthly = months[months.length - 1];
+            return <div key={row.id} className="list-row">
+              <span>{row.name}<small>{row.contact_name} · {row.email}</small></span>
+              <span>{row.workspace_name || row.workspace_id}<small>{row.id}</small></span>
+              <span><span className={`tag tag-${spaceTone(row.status)}`}>{t(`spaceStatus_${row.status}`)}</span><small>{t('spaceInquiryScreensCount', {count: row.screen_limit})}</small></span>
+              <span>
+                <span>{t('spaceSetup')} {setup ? <span className={`tag tag-${orderTone(setup.status)}`}>{t(`billingStatus_${setup.status}`)}</span> : <em>{t('spaceNoOrders')}</em>}</span>
+                <span>{t('spaceMonthly')} {monthly ? <span className={`tag tag-${orderTone(monthly.status)}`}>{t(`billingStatus_${monthly.status}`)}</span> : <em>{t('spaceNoOrders')}</em>}</span>
+                {setup && <small>{setup.number}</small>}
+              </span>
+              <span>{row.period_end ? formatDay(locale, row.period_end) : '—'}</span>
+              <span>{row.status === 'active' && !pendingMonthly && <button type="button" className="button small" disabled={busySpace === row.id} onClick={() => void nextInvoice(row)}>{t('spaceNextInvoice')}</button>}
+                {row.status === 'active' && pendingMonthly && <small>{t('spaceInvoicePending')}</small>}</span>
+            </div>;
+          })}
+      </div>
+    </section>
     {selected && <InquiryDialog inquiry={selected} onClose={() => setSelected(null)} onChanged={async () => {setSelected(null); await load(); onChanged();}} onNotice={onNotice}/>}
-  </section>;
+  </>;
 }
 
 function InquiryDialog({inquiry, onClose, onChanged, onNotice}: {inquiry: SpaceInquiry; onClose: () => void; onChanged: () => Promise<void>; onNotice: (k: string) => void}) {
@@ -60,13 +111,24 @@ function InquiryDialog({inquiry, onClose, onChanged, onNotice}: {inquiry: SpaceI
   const locale = useLocale();
   const [status, setStatus] = useState(inquiry.status);
   const [notes, setNotes] = useState(inquiry.notes);
+  const [commercialTerms, setCommercialTerms] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const canActivate = !inquiry.space_id && inquiry.market === 'cn' && (inquiry.status === 'qualified' || inquiry.status === 'won');
   async function save(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
     try {
       await api(`/api/admin/space-inquiries/${inquiry.id}`, {status, notes: notes.trim()}, 'PATCH');
       onNotice('spaceInquirySaved'); await onChanged();
+    } catch (e) {setError(errorKey(e)); setBusy(false);}
+  }
+  async function activate() {
+    if (!window.confirm(t('spaceActivateConfirm'))) return;
+    setBusy(true); setError('');
+    try {
+      await api(`/api/admin/space-inquiries/${inquiry.id}/activate`, {screen_limit: inquiry.screens,
+        commercial_terms: commercialTerms.trim(), notes: notes.trim()});
+      onNotice('spaceActivated'); await onChanged();
     } catch (e) {setError(errorKey(e)); setBusy(false);}
   }
   return <Modal title={t('spaceInquiryModalTitle')} onClose={() => !busy && onClose()} wide>
@@ -87,6 +149,15 @@ function InquiryDialog({inquiry, onClose, onChanged, onNotice}: {inquiry: SpaceI
         <label className="field-label">{t('spaceInquiryStatus')}<select value={status} onChange={e => setStatus(e.target.value as SpaceInquiry['status'])}>{STATUSES.map(s => <option key={s} value={s}>{t(`spaceStatus_${s}`)}</option>)}</select></label>
         <label className="field-label">{t('spaceInquiryNotes')}<textarea rows={3} maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)} placeholder={t('spaceInquiryNotesPlaceholder')}/></label>
       </div>
+      {inquiry.space_id ? <p className="help-text">{t('spaceAlreadyActivated')}</p>
+        : inquiry.market !== 'cn' ? <p className="help-text">{t('space_market_not_serviceable')}</p>
+        : !canActivate ? <p className="help-text">{t('spaceActivateNeedStatus')}</p>
+        : <div className="space-activation">
+          <h3 className="g-sub">{t('spaceActivate')}</h3>
+          <p className="help-text">{t('spaceActivateNote')}</p>
+          <label className="field-label">{t('spaceActivationTerms')}<textarea rows={2} maxLength={2000} value={commercialTerms} onChange={e => setCommercialTerms(e.target.value)} placeholder={t('spaceActivationTermsPlaceholder')}/></label>
+          <button type="button" className="button primary" disabled={busy} onClick={() => void activate()}>{t('spaceActivate')}</button>
+        </div>}
       {error && <p className="form-error" role="alert">{t(t.has(error) ? error : 'requestError')}</p>}
       <div className="modal-actions"><button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button><button type="submit" className="button primary" disabled={busy}>{t(busy ? 'sending' : 'spaceInquirySave')}</button></div>
     </form>

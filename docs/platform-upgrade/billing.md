@@ -20,6 +20,14 @@
 - 创建结账时先写 `pending` 订单，再创建 Stripe Checkout Session；Webhook 验证会话、金额和币种后，才把订单改为 `paid`、写入 payment 流水并延长会员。浏览器返回成功页不会直接授予天数。
 - 重复 Webhook 幂等；过期会话把仍为 pending 的订单改为 `cancelled`。会员页“支付记录”显示 pending / paid / cancelled / refunded，可继续未完成的结账。
 
+## 空间订单（手工确认）
+
+- 空间开通时生成 `product=space`、`provider=manual` 的部署费与首月订单，进入同一账本。
+- 后台“收款与账单”对 pending 的空间订单提供“确认收款”，接口 `POST /api/v1/admin/billing/orders/{order_id}/mark-paid`，必须填写收款参考号；写入 payment 流水。
+- 部署费订单确认后，空间从 `onboarding` 变为 `active`；月费订单确认后不改变空间状态。
+- 已启用空间可手动生成下一期月费订单；当前月费仍为 pending 时禁止生成。
+- 空间订单目前只支持手工确认，不走 Stripe Checkout；暂停、恢复、结束和自动续费尚未实现。
+
 ## 退款（全额，仅管理员）
 
 - 入口：后台“收款与账单”中已收款的会员订单 → “退款”。接口 `POST /api/v1/admin/billing/orders/{order_id}/refund`。
@@ -42,3 +50,4 @@
 - 账本只记已发生和已确认的事实；pending 订单不计入实收。
 - 财务页的退款是唯一写操作，全部写入退款流水和审计日志；其他手工修改必须通过新的、有审计的接口，不在数据库里直接改。
 - 退款后会员扣回天数按订单实际天数处理；若订单本身已让会员过期，负调整会继续减少期限。
+- 空间订单为 `product=space`、`provider=manual`：部署费与月费分别入账；待付款订单在“收款与账单”确认收款；部署费确认后空间启用。

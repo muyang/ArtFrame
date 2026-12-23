@@ -205,6 +205,9 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
         published = count("SELECT COUNT(*) FROM artworks WHERE source='artist' AND catalog_status='approved'")
         pending_works = count("SELECT COUNT(*) FROM artworks WHERE source='artist' AND catalog_status='pending'")
         hardware = count('SELECT COUNT(DISTINCT email) FROM store_trials')
+        spaces_active = count("SELECT COUNT(*) FROM spaces WHERE status='active'")
+        spaces_onboarding = count("SELECT COUNT(*) FROM spaces WHERE status='onboarding'")
+        spaces_new = count("SELECT COUNT(*) FROM space_inquiries WHERE status='new'")
     return {
         'generated_at': now,
         'invites': {'total': invites, 'accepted': accepted, 'pending': pending, 'expired': expired, 'revoked': revoked,
@@ -213,6 +216,7 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
                   'active_7d': active_7d, 'paid': int(paid['homes']), 'paid_cents': int(paid['cents'])},
         'content': {'artists': artists, 'published': published, 'pending_review': pending_works},
         'hardware': {'trial_registrations': hardware},
+        'spaces': {'active': spaces_active, 'onboarding': spaces_onboarding, 'new_inquiries': spaces_new},
     }
 
 

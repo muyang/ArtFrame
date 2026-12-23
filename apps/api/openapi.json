@@ -40,6 +40,37 @@
         "title": "AcceptRequest",
         "type": "object"
       },
+      "ActivateSpaceRequest": {
+        "properties": {
+          "commercial_terms": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Commercial Terms",
+            "type": "string"
+          },
+          "notes": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "screen_limit": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screen Limit"
+          }
+        },
+        "title": "ActivateSpaceRequest",
+        "type": "object"
+      },
       "Adjustment": {
         "properties": {
           "days": {
@@ -1749,6 +1780,21 @@
           "password"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "MarkPaidRequest": {
+        "properties": {
+          "payment_reference": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Payment Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_reference"
+        ],
+        "title": "MarkPaidRequest",
         "type": "object"
       },
       "Note": {
@@ -4837,6 +4883,57 @@
         ]
       }
     },
+    "/api/v1/admin/billing/orders/{order_id}/mark-paid": {
+      "post": {
+        "description": "Record an offline payment for a pending space order. The setup order activates the space.",
+        "operationId": "mark_space_order_paid_api_v1_admin_billing_orders__order_id__mark_paid_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkPaidRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Space Order Paid",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
     "/api/v1/admin/billing/orders/{order_id}/refund": {
       "post": {
         "description": "Full refund of a paid membership order, through Stripe when it was paid online.\n\nThe order is marked refunded and a refund transaction is appended. The membership days credited by the\norder are removed by default; the administrator can keep them by clearing remove_membership_days. A manual\norder is only recorded here - the platform does not move money for an offline payment.",
@@ -7616,6 +7713,117 @@
           }
         },
         "summary": "Update Space Inquiry",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/space-inquiries/{inquiry_id}/activate": {
+      "post": {
+        "description": "Turn a qualified inquiry into a managed space and create its setup/first-month orders.",
+        "operationId": "activate_space_inquiry_api_v1_admin_space_inquiries__inquiry_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inquiry_id",
+            "required": true,
+            "schema": {
+              "title": "Inquiry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateSpaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activate Space Inquiry",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/spaces": {
+      "get": {
+        "operationId": "list_spaces_api_v1_admin_spaces_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Spaces",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/spaces/{space_id}/invoices": {
+      "post": {
+        "description": "Create the next monthly invoice after the previous one is paid and the space is active.",
+        "operationId": "next_space_invoice_api_v1_admin_spaces__space_id__invoices_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Next Space Invoice",
         "tags": [
           "Admin portal"
         ]

@@ -238,6 +238,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/billing/orders/{order_id}/mark-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Space Order Paid
+         * @description Record an offline payment for a pending space order. The setup order activates the space.
+         */
+        post: operations["mark_space_order_paid_api_v1_admin_billing_orders__order_id__mark_paid_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/billing/orders/{order_id}/refund": {
         parameters: {
             query?: never;
@@ -1167,6 +1187,63 @@ export interface paths {
         head?: never;
         /** Update Space Inquiry */
         patch: operations["update_space_inquiry_api_v1_admin_space_inquiries__inquiry_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/space-inquiries/{inquiry_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate Space Inquiry
+         * @description Turn a qualified inquiry into a managed space and create its setup/first-month orders.
+         */
+        post: operations["activate_space_inquiry_api_v1_admin_space_inquiries__inquiry_id__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Spaces */
+        get: operations["list_spaces_api_v1_admin_spaces_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/spaces/{space_id}/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Next Space Invoice
+         * @description Create the next monthly invoice after the previous one is paid and the space is active.
+         */
+        post: operations["next_space_invoice_api_v1_admin_spaces__space_id__invoices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/trials": {
@@ -4048,6 +4125,21 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** ActivateSpaceRequest */
+        ActivateSpaceRequest: {
+            /**
+             * Commercial Terms
+             * @default
+             */
+            commercial_terms: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Screen Limit */
+            screen_limit?: number | null;
+        };
         /** Adjustment */
         Adjustment: {
             /** Days */
@@ -4732,6 +4824,11 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /** MarkPaidRequest */
+        MarkPaidRequest: {
+            /** Payment Reference */
+            payment_reference: string;
         };
         /** Note */
         Note: {
@@ -6265,6 +6362,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    mark_space_order_paid_api_v1_admin_billing_orders__order_id__mark_paid_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkPaidRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8102,6 +8234,92 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_space_inquiry_api_v1_admin_space_inquiries__inquiry_id__activate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inquiry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivateSpaceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_spaces_api_v1_admin_spaces_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    next_space_invoice_api_v1_admin_spaces__space_id__invoices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

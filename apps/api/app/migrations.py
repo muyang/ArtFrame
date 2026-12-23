@@ -905,6 +905,38 @@ def m023_space_inquiries(conn) -> None:
         'CREATE INDEX IF NOT EXISTS space_inquiries_by_status ON space_inquiries(status)'])
 
 
+
+def m024_space_subscriptions(conn) -> None:
+    """Managed B2B spaces created from won inquiries, and their staff-managed workspace."""
+    add_column(conn, 'workspaces', 'kind', "TEXT NOT NULL DEFAULT 'home'")
+    conn.script([f'''CREATE TABLE IF NOT EXISTS spaces (
+          id TEXT PRIMARY KEY,
+          inquiry_id TEXT UNIQUE REFERENCES space_inquiries(id) ON DELETE SET NULL,
+          name TEXT NOT NULL,
+          contact_name TEXT NOT NULL,
+          email TEXT NOT NULL,
+          phone TEXT NOT NULL DEFAULT '',
+          city TEXT NOT NULL DEFAULT '',
+          market TEXT NOT NULL DEFAULT 'cn',
+          workspace_id TEXT UNIQUE REFERENCES workspaces(id) ON DELETE SET NULL,
+          status TEXT NOT NULL DEFAULT 'onboarding' CHECK(status IN ('onboarding','active','paused','ended')),
+          currency TEXT NOT NULL DEFAULT 'CNY' CHECK(currency IN ('CNY','USD')),
+          setup_fee_cents INTEGER NOT NULL,
+          monthly_fee_cents INTEGER NOT NULL,
+          screen_limit INTEGER NOT NULL DEFAULT 3 CHECK(screen_limit BETWEEN 1 AND 3),
+          commercial_terms TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          period_start {F},
+          period_end {F},
+          started_at {F},
+          created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+          created_at {F} NOT NULL,
+          updated_at {F} NOT NULL)''',
+        'CREATE INDEX IF NOT EXISTS spaces_by_created ON spaces(created_at)',
+        'CREATE INDEX IF NOT EXISTS spaces_by_status ON spaces(status)',
+        'CREATE INDEX IF NOT EXISTS spaces_by_workspace ON spaces(workspace_id)'])
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -929,6 +961,7 @@ MIGRATIONS = [
     (21, 'billing_ledger', m021_billing_ledger),
     (22, 'stripe_checkout', m022_stripe_checkout),
     (23, 'space_inquiries', m023_space_inquiries),
+    (24, 'space_subscriptions', m024_space_subscriptions),
 ]
 
 

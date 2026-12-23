@@ -17,6 +17,7 @@ export function BillingPanel({onNotice}: {onNotice: (k: string) => void}) {
   const locale = useLocale();
   const [data, setData] = useState<Billing | null>(null);
   const [refunding, setRefunding] = useState<Order | null>(null);
+  const [markingPaid, setMarkingPaid] = useState<Order | null>(null);
   const load = useCallback(async () => {
     try {setData(await api<Billing>('/api/admin/billing/orders'));} catch (e) {onNotice(errorKey(e));}
   }, [onNotice]);
@@ -46,10 +47,11 @@ export function BillingPanel({onNotice}: {onNotice: (k: string) => void}) {
           <span>{row.owner_name || row.owner_id}</span>
           <span className="num"><strong>{money(row.amount_cents, row.currency)}</strong></span>
           <span>{t(`billingProvider_${row.provider}`)}<small>{row.provider_ref}</small></span>
-          <span><span className={`tag ${row.status === 'paid' ? 'tag-approved' : row.status === 'pending' ? 'tag-pending' : row.status === 'refunded' ? 'tag-bad' : 'tag-muted'}`}>{t(`billingStatus_${row.status}`)}</span>{row.status === 'paid' && row.product === 'membership' && <button type="button" className="button small billing-refund-button" onClick={() => setRefunding(row)}>{t('billingRefund')}</button>}</span>
+          <span><span className={`tag ${row.status === 'paid' ? 'tag-approved' : row.status === 'pending' ? 'tag-pending' : row.status === 'refunded' ? 'tag-bad' : 'tag-muted'}`}>{t(`billingStatus_${row.status}`)}</span>{row.status === 'paid' && row.product === 'membership' && <button type="button" className="button small billing-refund-button" onClick={() => setRefunding(row)}>{t('billingRefund')}</button>}{row.status === 'pending' && row.product === 'space' && row.provider === 'manual' && <button type="button" className="button small billing-refund-button" onClick={() => setMarkingPaid(row)}>{t('billingMarkPaid')}</button>}</span>
         </div>)}
     </div>
     {refunding && <RefundDialog order={refunding} onClose={() => setRefunding(null)} onDone={async () => {setRefunding(null); await load();}} onNotice={onNotice}/>}
+    {markingPaid && <MarkPaidDialog order={markingPaid} onClose={() => setMarkingPaid(null)} onDone={async () => {setMarkingPaid(null); await load();}} onNotice={onNotice}/>}
   </section>;
 }
 
@@ -76,6 +78,33 @@ function RefundDialog({order, onClose, onDone, onNotice}: {order: Order; onClose
       {order.product === 'membership' && <label className="check-row"><input type="checkbox" checked={removeDays} onChange={e => setRemoveDays(e.target.checked)}/>{t('billingRefundRemoveDays')}</label>}
       {error && <p className="form-error" role="alert">{t(t.has(error) ? error : 'requestError')}</p>}
       <div className="modal-actions"><button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button><button type="submit" className="button primary" disabled={busy}>{t(busy ? 'sending' : 'billingRefundSubmit')}</button></div>
+    </form>
+  </Modal>;
+}
+
+
+function MarkPaidDialog({order, onClose, onDone, onNotice}: {order: Order; onClose: () => void; onDone: () => Promise<void>; onNotice: (k: string) => void}) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const [reference, setReference] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const description = locale === 'zh' ? order.description_zh || order.description_en : order.description_en || order.description_zh;
+  const amount = new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {style: 'currency', currency: order.currency}).format(order.amount_cents / 100);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      await api(`/api/admin/billing/orders/${order.id}/mark-paid`, {payment_reference: reference.trim()});
+      onNotice('billingMarkPaidDone'); await onDone();
+    } catch (e) {setError(errorKey(e)); setBusy(false);}
+  }
+  return <Modal title={t('billingMarkPaidTitle', {number: order.number})} onClose={() => !busy && onClose()}>
+    <form className="field-grid" onSubmit={submit}>
+      <p className="dialog-copy">{t('billingMarkPaidBody')}</p>
+      <p className="mb-renew-plan"><strong>{description}</strong><span>{amount}</span></p>
+      <label className="field-label">{t('billingPaymentReference')}<input required maxLength={120} value={reference} onChange={e => setReference(e.target.value)} placeholder={t('billingPaymentReferencePlaceholder')}/></label>
+      {error && <p className="form-error" role="alert">{t(t.has(error) ? error : 'requestError')}</p>}
+      <div className="modal-actions"><button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button><button type="submit" className="button primary" disabled={busy}>{t(busy ? 'sending' : 'billingMarkPaidSubmit')}</button></div>
     </form>
   </Modal>;
 }

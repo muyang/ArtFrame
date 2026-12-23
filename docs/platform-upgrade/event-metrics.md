@@ -2,7 +2,7 @@
 
 日期：2026-12-23  
 适用：90 天付费试点（首期上海、杭州）  
-当前数据源：`pilot_invites`、`workspaces`、`memberships`、`devices`、`playback_events`、`billing_orders`、`artworks`、`store_trials`。
+当前数据源：`pilot_invites`、`workspaces`、`memberships`、`devices`、`playback_events`、`billing_orders`、`artworks`、`store_trials`、`spaces`、`space_inquiries`。
 
 ## 当前已上线的指标
 
@@ -16,12 +16,14 @@
 | 已确认付款家庭 / 金额 | 已加入家庭中至少有一笔已收款会员订单的家庭数和金额 | `billing_orders`（product=membership, status=paid） | 待付款、取消、免费赠期、内部测试 |
 | 艺术家 / 已发布作品 | 有已批准作品的去重艺术家账号数 / 已批准艺术家作品数 | `artworks`（source=artist, catalog_status=approved） | 待审、拒绝、平台示例、用户私有上传 |
 | 硬件试用登记 | 去重邮箱的硬件试用登记数 | `store_trials` | 其中不是预订单；预订单字段尚未上线 |
+| 已启用空间 | `spaces.status='active'` 的空间数 | `spaces` | onboarding、询价、已暂停/已结束 |
 
 当前 `GET /api/v1/admin/pilot/summary` 只返回上表数据。空间、创作者 AI 付费、线上付款、退款、收入池和硬件预订单会在对应模块上线后补充；管理后台的“会员 › 试点”页面会同时显示邀请链接、批次、家庭与内容情况。
 
 ## 当前未计入试点驾驶舱的事实
 
-- 空间询价：已存于 `space_inquiries`，但只有创建订阅并确认付款后才会计入 3 个空间目标；后台“空间询价”单独展示询价状态。
+- 空间询价的全部状态与历史：驾驶舱只显示 `spaces.active`（已启用）、`spaces.onboarding` 和 `space_inquiries.new`；详细跟进在“空间业务”页。
+- 3 个付费空间目标以 `spaces.active` 为准；`onboarding` 或只有询价都不计入。
 
 ## 后续模块需要新增的事件/事实
 

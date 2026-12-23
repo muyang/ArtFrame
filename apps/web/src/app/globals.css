@@ -1178,3 +1178,6 @@ button.we-card-head{cursor:pointer}
 .space-copy{white-space:pre-line}
 .space-followup{margin-top:18px}
 @media (max-width:600px){.space-details{grid-template-columns:1fr}}
+.space-activation{margin-top:20px;padding:18px;border:1px solid #d9e4d8;border-radius:14px;background:#f3f8f2}
+.space-activation .g-sub{margin-bottom:6px}
+.space-activation .field-label{margin:12px 0}

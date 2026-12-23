@@ -161,6 +161,10 @@ class RefundRequest(BaseModel):
     remove_membership_days: bool = True
 
 
+class MarkPaidRequest(BaseModel):
+    payment_reference: str = Field(min_length=1, max_length=120)
+
+
 def _refundable_membership_days(order) -> int:
     try:
         return int(json.loads(order['metadata'] or '{}').get('days') or 0)
@@ -231,6 +235,46 @@ def refund_order(order_id: str, req: RefundRequest, ctx: Ctx = Depends(platform_
     with core.db() as conn:
         updated = conn.execute(ORDER_SQL + ' WHERE o.id=?', (order_id,)).fetchone()
     return {'order': order_out(updated), 'days_removed': days if removed else 0}
+
+
+@admin.post('/billing/orders/{order_id}/mark-paid')
+def mark_space_order_paid(order_id: str, req: MarkPaidRequest, ctx: Ctx = Depends(platform_admin)):
+    """Record an offline payment for a pending space order. The setup order activates the space."""
+    reference = req.payment_reference.strip()
+    if not reference:
+        raise HTTPException(422, 'reference_required')
+    now = time.time()
+    with core.db() as conn:
+        conn.begin_immediate()
+        order = conn.execute('SELECT * FROM billing_orders WHERE id=?', (order_id,)).fetchone()
+        if not order:
+            raise HTTPException(404, 'order_not_found')
+        if order['status'] != 'pending':
+            raise HTTPException(409, 'order_not_pending')
+        if order['product'] != 'space' or order['provider'] != 'manual':
+            raise HTTPException(409, 'order_not_manually_payable')
+        try:
+            metadata = json.loads(order['metadata'] or '{}')
+        except (TypeError, ValueError):
+            metadata = {}
+        space_id = metadata.get('space_id')
+        if not space_id:
+            raise HTTPException(409, 'space_not_found')
+        conn.execute("UPDATE billing_orders SET status='paid', provider_ref=?, paid_at=? WHERE id=?",
+                     (reference, now, order_id))
+        conn.execute('''INSERT INTO billing_transactions(id,order_id,kind,amount_cents,currency,provider,provider_ref,status,note,created_by,created_at)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
+                     ('bt_' + secrets.token_hex(10), order_id, 'payment', order['amount_cents'], order['currency'], 'manual',
+                      reference, 'succeeded', '', ctx.user_id, now))
+        if metadata.get('kind') == 'setup':
+            conn.execute("UPDATE spaces SET status='active', started_at=?, updated_at=? WHERE id=? AND status='onboarding'",
+                         (now, now, space_id))
+        platform_record(ctx, 'billing.space_order_paid', order['number'],
+                        {'order': order_id, 'space': space_id, 'reference': reference, 'amount_cents': order['amount_cents'],
+                         'kind': metadata.get('kind', '')}, conn=conn)
+    with core.db() as conn:
+        updated = conn.execute(ORDER_SQL + ' WHERE o.id=?', (order_id,)).fetchone()
+    return order_out(updated)
 
 
 @admin.get('/billing/orders')

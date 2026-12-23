@@ -1,13 +1,15 @@
-"""B2B space inquiries.
+"""B2B space inquiries and managed space activation.
 
 The 90-day plan first sells three spaces in Shanghai/Hangzhou, with a North America price-test/waitlist. This
-module is the inquiry pipeline: a public form, an admin list with statuses and notes, and CSV export. A submitted
-inquiry is not a contract, a reservation or a charge. Active space subscriptions are a later, separate record.
+module has the public inquiry form, the admin follow-up pipeline, and activation of a qualified inquiry into a
+managed space. A submitted inquiry is not a contract, a reservation or a charge. Activation creates the workspace
+and the setup/first-month orders in the billing ledger; the space becomes active when the setup fee is paid.
 """
 from __future__ import annotations
 
 import csv
 import io
+import json
 import secrets
 import time
 from typing import Literal, Optional
@@ -16,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from . import auth, billing
 from . import main as core
 from .auth import Ctx, audit, client_ip, limiter, normalize_email, platform_admin, platform_record
 
@@ -26,6 +29,11 @@ Status = Literal['new', 'contacted', 'qualified', 'won', 'lost']
 STATUSES = ('new', 'contacted', 'qualified', 'won', 'lost')
 FIELDS = ('id', 'company', 'contact_name', 'email', 'phone', 'city', 'market', 'venue_type', 'screens', 'message',
           'status', 'notes', 'source', 'consent_at', 'created_at', 'updated_at')
+SPACE_DAY = 30 * 86400
+SPACE_PLAN = {'cn': {'currency': 'CNY', 'setup_fee_cents': 169900, 'monthly_fee_cents': 69900}}
+SPACE_FIELDS = ('id', 'inquiry_id', 'name', 'contact_name', 'email', 'phone', 'city', 'market', 'workspace_id', 'status',
+                'currency', 'setup_fee_cents', 'monthly_fee_cents', 'screen_limit', 'commercial_terms', 'notes',
+                'period_start', 'period_end', 'started_at', 'created_at', 'updated_at')
 
 
 class InquiryRequest(BaseModel):
@@ -46,8 +54,58 @@ class InquiryUpdate(BaseModel):
     notes: Optional[str] = Field(default=None, max_length=2000)
 
 
+class ActivateSpaceRequest(BaseModel):
+    screen_limit: Optional[int] = Field(default=None, ge=1, le=3)
+    commercial_terms: str = Field(default='', max_length=2000)
+    notes: str = Field(default='', max_length=2000)
+
+
 def inquiry_out(row) -> dict:
-    return {key: row[key] for key in FIELDS}
+    data = {key: row[key] for key in FIELDS}
+    if 'space_id' in row.keys():
+        data['space_id'] = row['space_id']
+    return data
+
+
+def _space(conn, space_id: str):
+    row = conn.execute('''SELECT s.*, w.name AS workspace_name FROM spaces s
+                          LEFT JOIN workspaces w ON w.id=s.workspace_id WHERE s.id=?''', (space_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, 'space_not_found')
+    return row
+
+
+def _space_order(row) -> dict:
+    metadata = {}
+    try:
+        metadata = json.loads(row['metadata'] or '{}')
+    except (TypeError, ValueError):
+        pass
+    return {'id': row['id'], 'number': row['number'], 'description_zh': row['description_zh'],
+            'description_en': row['description_en'], 'amount_cents': row['amount_cents'], 'currency': row['currency'],
+            'status': row['status'], 'provider': row['provider'], 'provider_ref': row['provider_ref'],
+            'created_at': row['created_at'], 'paid_at': row['paid_at'],
+            'kind': metadata.get('kind', ''), 'period_start': metadata.get('period_start'),
+            'period_end': metadata.get('period_end'), 'space_id': metadata.get('space_id')}
+
+
+def _space_orders(conn, space_id: Optional[str] = None) -> dict:
+    grouped: dict = {}
+    for row in conn.execute("SELECT * FROM billing_orders WHERE product='space' ORDER BY created_at").fetchall():
+        order = _space_order(row)
+        if space_id is not None:
+            if order['space_id'] == space_id:
+                grouped.setdefault(space_id, []).append(order)
+        else:
+            grouped.setdefault(order['space_id'], []).append(order)
+    return grouped
+
+
+def space_out(row, orders: Optional[list] = None) -> dict:
+    data = {key: row[key] for key in SPACE_FIELDS}
+    data['workspace_name'] = row['workspace_name'] if 'workspace_name' in row.keys() else ''
+    data['orders'] = orders or []
+    return data
 
 
 @router.post('/space-inquiries', status_code=201)
@@ -79,7 +137,8 @@ def submit_space_inquiry(req: InquiryRequest, request: Request):
 
 
 def _inquiry(conn, inquiry_id: str):
-    row = conn.execute('SELECT * FROM space_inquiries WHERE id=?', (inquiry_id,)).fetchone()
+    row = conn.execute('''SELECT i.*, s.id AS space_id FROM space_inquiries i
+                          LEFT JOIN spaces s ON s.inquiry_id=i.id WHERE i.id=?''', (inquiry_id,)).fetchone()
     if not row:
         raise HTTPException(404, 'space_inquiry_not_found')
     return row
@@ -88,9 +147,10 @@ def _inquiry(conn, inquiry_id: str):
 @admin.get('/space-inquiries')
 def list_space_inquiries(ctx: Ctx = Depends(platform_admin), status: Optional[Status] = None, limit: int = 200):
     limit = max(1, min(limit, 500))
-    where, params = (' WHERE status=?', (status,)) if status else ('', ())
+    where, params = (' WHERE i.status=?', (status,)) if status else ('', ())
     with core.db() as conn:
-        rows = conn.execute('SELECT * FROM space_inquiries' + where + ' ORDER BY created_at DESC LIMIT ?',
+        rows = conn.execute('''SELECT i.*, s.id AS space_id FROM space_inquiries i
+                               LEFT JOIN spaces s ON s.inquiry_id=i.id''' + where + ' ORDER BY i.created_at DESC LIMIT ?',
                             (*params, limit)).fetchall()
         counts = {key: 0 for key in STATUSES}
         for row in conn.execute('SELECT status, COUNT(*) AS count FROM space_inquiries GROUP BY status'):
@@ -119,6 +179,94 @@ def update_space_inquiry(inquiry_id: str, req: InquiryUpdate, ctx: Ctx = Depends
                         conn=conn)
         row = _inquiry(conn, inquiry_id)
     return inquiry_out(row)
+
+
+@admin.post('/space-inquiries/{inquiry_id}/activate', status_code=201)
+def activate_space_inquiry(inquiry_id: str, req: ActivateSpaceRequest, ctx: Ctx = Depends(platform_admin)):
+    """Turn a qualified inquiry into a managed space and create its setup/first-month orders."""
+    now = time.time()
+    with core.db() as conn:
+        conn.begin_immediate()
+        inquiry = _inquiry(conn, inquiry_id)
+        if inquiry['status'] not in ('qualified', 'won'):
+            raise HTTPException(409, 'space_inquiry_not_ready')
+        if inquiry['market'] != 'cn':
+            raise HTTPException(409, 'space_market_not_serviceable')
+        if conn.execute('SELECT 1 FROM spaces WHERE inquiry_id=?', (inquiry_id,)).fetchone():
+            raise HTTPException(409, 'space_already_activated')
+        plan = SPACE_PLAN['cn']
+        screen_limit = req.screen_limit or inquiry['screens']
+        workspace_id = auth.create_workspace(conn, inquiry['company'][:80], ctx.user_id)
+        conn.execute("UPDATE workspaces SET kind='space' WHERE id=?", (workspace_id,))
+        space_id = 'sp_' + secrets.token_hex(10)
+        period_end = now + SPACE_DAY
+        conn.execute('''INSERT INTO spaces(id,inquiry_id,name,contact_name,email,phone,city,market,workspace_id,status,
+                                                 currency,setup_fee_cents,monthly_fee_cents,screen_limit,commercial_terms,notes,
+                                                 period_start,period_end,created_by,created_at,updated_at)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                     (space_id, inquiry_id, inquiry['company'][:120], inquiry['contact_name'][:80], inquiry['email'][:160],
+                      inquiry['phone'][:50], inquiry['city'][:80], inquiry['market'], workspace_id, 'onboarding',
+                      plan['currency'], plan['setup_fee_cents'], plan['monthly_fee_cents'], screen_limit,
+                      req.commercial_terms.strip()[:2000], req.notes.strip()[:2000], now, period_end, ctx.user_id, now, now))
+        metadata_base = {'space_id': space_id, 'inquiry_id': inquiry_id, 'workspace_id': workspace_id,
+                         'screen_limit': screen_limit}
+        setup = billing.create_pending_order(conn, owner_type='workspace', owner_id=workspace_id, product='space',
+                                             description_zh='空间部署与开通', description_en='Space deployment and onboarding',
+                                             amount_cents=plan['setup_fee_cents'], currency=plan['currency'], provider='manual',
+                                             metadata={**metadata_base, 'kind': 'setup'}, created_by=ctx.user_id, now=now)
+        monthly = billing.create_pending_order(conn, owner_type='workspace', owner_id=workspace_id, product='space',
+                                               description_zh='空间月度服务', description_en='Space monthly service',
+                                               amount_cents=plan['monthly_fee_cents'], currency=plan['currency'], provider='manual',
+                                               metadata={**metadata_base, 'kind': 'monthly', 'period_start': now,
+                                                         'period_end': period_end},
+                                               created_by=ctx.user_id, now=now)
+        conn.execute("UPDATE space_inquiries SET status='won', updated_at=? WHERE id=?", (now, inquiry_id))
+        platform_record(ctx, 'space.activated', space_id,
+                        {'inquiry': inquiry_id, 'workspace': workspace_id, 'setup': setup['number'],
+                         'monthly': monthly['number']}, conn=conn)
+        row = _space(conn, space_id)
+        orders = _space_orders(conn, space_id).get(space_id, [])
+    return {'space': space_out(row, orders), 'orders': orders}
+
+
+@admin.get('/spaces')
+def list_spaces(ctx: Ctx = Depends(platform_admin)):
+    with core.db() as conn:
+        rows = conn.execute('''SELECT s.*, w.name AS workspace_name FROM spaces s
+                               LEFT JOIN workspaces w ON w.id=s.workspace_id ORDER BY s.created_at DESC''').fetchall()
+        all_orders = _space_orders(conn)
+        items = [space_out(row, all_orders.get(row['id'], [])) for row in rows]
+        counts = {key: 0 for key in ('onboarding', 'active', 'paused', 'ended')}
+        for row in rows:
+            counts[row['status']] += 1
+    return {'items': items, 'counts': counts, 'total': len(items)}
+
+
+@admin.post('/spaces/{space_id}/invoices', status_code=201)
+def next_space_invoice(space_id: str, ctx: Ctx = Depends(platform_admin)):
+    """Create the next monthly invoice after the previous one is paid and the space is active."""
+    now = time.time()
+    with core.db() as conn:
+        conn.begin_immediate()
+        space = _space(conn, space_id)
+        if space['status'] != 'active':
+            raise HTTPException(409, 'space_not_active')
+        orders = _space_orders(conn, space_id).get(space_id, [])
+        if any(order['kind'] == 'monthly' and order['status'] == 'pending' for order in orders):
+            raise HTTPException(409, 'space_invoice_pending')
+        start = space['period_end'] or now
+        end = start + SPACE_DAY
+        order = billing.create_pending_order(conn, owner_type='workspace', owner_id=space['workspace_id'], product='space',
+                                             description_zh='空间月度服务', description_en='Space monthly service',
+                                             amount_cents=space['monthly_fee_cents'], currency=space['currency'],
+                                             provider='manual', metadata={'space_id': space_id, 'workspace_id': space['workspace_id'],
+                                                                           'kind': 'monthly', 'period_start': start,
+                                                                           'period_end': end},
+                                             created_by=ctx.user_id, now=now)
+        conn.execute('UPDATE spaces SET period_start=?, period_end=?, updated_at=? WHERE id=?', (start, end, now, space_id))
+        platform_record(ctx, 'space.invoice_created', space_id, {'order': order['number'], 'period_start': start,
+                                                                 'period_end': end}, conn=conn)
+        return _space_order(order)
 
 
 @admin.get('/space-inquiries.csv')
