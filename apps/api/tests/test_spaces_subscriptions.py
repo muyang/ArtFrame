@@ -1,4 +1,7 @@
 """Space activation and manual subscription orders on the unified ledger."""
+import time
+
+from apps.api.app import main
 from test_mvp import register
 from test_portals import V1, artist_client, upload_work
 from test_spaces import INQUIRY
@@ -129,6 +132,8 @@ def test_paid_space_months_grant_premium_content_access(client):
         frame = client.post('/api/v1/devices/browser', json={'name': 'Window screen'})
         assert frame.status_code == 201, frame.text
         device_id = frame.json()['device_id']
+        with main.db() as conn:
+            conn.execute('UPDATE workspaces SET member_until=? WHERE id=?', (time.time() + 365 * 86400, space['workspace_id']))
         refused = client.post('/api/v1/devices/push', json={'device_id': device_id, 'artwork_id': work_id})
         assert refused.status_code == 402 and refused.json()['detail'] == 'membership_required'
         assert client.post(f"{V1}/admin/billing/orders/{monthly['id']}/mark-paid", json={'payment_reference': 'SPACE-MONTH'}).status_code == 200
@@ -196,3 +201,26 @@ def test_space_service_and_commercial_records_are_kept(client, other):
     assert client.post(f'{V1}/admin/spaces/missing/records', json={'notes': 'x'}).status_code == 404
     assert other.post(f"{V1}/admin/spaces/{space['id']}/records", json={'notes': 'x'}).status_code == 403
     assert other.get(f"{V1}/admin/spaces/{space['id']}/records").status_code == 403
+
+
+def test_a_managed_space_does_not_get_home_membership_or_self_serve_billing(client):
+    assert client.post(f'{V1}/space-inquiries', json={**INQUIRY, 'screens': 1}).status_code == 201
+    inquiry = client.get(f'{V1}/admin/space-inquiries').json()['items'][0]
+    result = _activate(client, inquiry)
+    space = result['space']
+    creds = register(client, 'SPACE-HW-1')
+    assert client.post('/api/v1/auth/switch-workspace', json={'workspace_id': space['workspace_id']}).status_code == 200
+    try:
+        paired = client.post('/api/v1/devices/pair', json={'pair_code': creds['pair_code'], 'device_name': 'Wall screen'})
+        assert paired.status_code == 200, paired.text
+        with main.db() as conn:
+            until = conn.execute('SELECT member_until FROM workspaces WHERE id=?', (space['workspace_id'],)).fetchone()['member_until']
+        assert until is None
+        membership = client.get('/api/v1/membership').json()
+        assert membership['state'] == 'none' and membership['can_renew'] is False
+        refused = client.post('/api/v1/membership/renewals', json={'plan_id': 'plan_month'})
+        assert refused.status_code == 409 and refused.json()['detail'] == 'space_membership_not_available'
+        checkout = client.post('/api/v1/membership/checkout', json={'plan_id': 'plan_month', 'locale': 'zh'})
+        assert checkout.status_code == 409 and checkout.json()['detail'] == 'space_membership_not_available'
+    finally:
+        client.post('/api/v1/auth/switch-workspace', json={'workspace_id': client.workspace_id})

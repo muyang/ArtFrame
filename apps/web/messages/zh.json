@@ -3215,5 +3215,6 @@
   "billingAuditIssue_paid_at_missing": "已收款订单缺少收款时间",
   "billingAuditIssue_refunded_at_missing": "已退款订单缺少退款时间",
   "billingRevenueShort": "已收",
-  "billingRefundShort": "已退"
+  "billingRefundShort": "已退",
+  "space_membership_not_available": "空间订阅使用平台月费账单，不能购买家庭会员套餐。"
 }

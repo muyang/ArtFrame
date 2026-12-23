@@ -3215,5 +3215,6 @@
   "billingAuditIssue_paid_at_missing": "Paid order has no paid timestamp",
   "billingAuditIssue_refunded_at_missing": "Refunded order has no refund timestamp",
   "billingRevenueShort": "Received",
-  "billingRefundShort": "Refunded"
+  "billingRefundShort": "Refunded",
+  "space_membership_not_available": "Managed spaces are billed monthly by the platform and do not use home membership plans."
 }

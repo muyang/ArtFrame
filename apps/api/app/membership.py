@@ -63,6 +63,11 @@ def entitled(conn, workspace_id: str, now: Optional[float] = None) -> bool:
     return summary(conn, workspace_id, now)['entitled']
 
 
+def managed_space(conn, workspace_id: str) -> bool:
+    row = conn.execute('SELECT kind FROM workspaces WHERE id=?', (workspace_id,)).fetchone()
+    return bool(row and row['kind'] == 'space')
+
+
 def premium(artwork) -> bool:
     """Works that need membership: the shared catalogue beyond the built-in samples (artists' and the platform's works)."""
     return artwork['workspace_id'] is None and artwork['source'] != 'demo' and artwork['rights'] != 'sandbox_commerce'
@@ -70,10 +75,12 @@ def premium(artwork) -> bool:
 
 def content_entitled(conn, workspace_id: str, now: Optional[float] = None) -> bool:
     """Content access: a home membership, or an active managed space with a paid monthly period."""
+    if managed_space(conn, workspace_id):
+        from . import spaces
+        return spaces.space_entitled(conn, workspace_id, now)
     if entitled(conn, workspace_id, now):
         return True
-    from . import spaces
-    return spaces.space_entitled(conn, workspace_id, now)
+    return False
 
 
 def require(conn, workspace_id: str, works: list) -> None:
@@ -120,7 +127,7 @@ def on_activation(conn, device, workspace_id: str, user_id: Optional[str], ip: s
         return False
     now, days = time.time(), config.settings.membership_days
     conn.execute('UPDATE devices SET activated_at=? WHERE id=? AND activated_at IS NULL', (now, device['id']))
-    if days <= 0:
+    if days <= 0 or managed_space(conn, workspace_id):
         return False
     change = extend(conn, workspace_id, 'activation', days, reference=device['id'], actor=user_id, now=now)
     auth.audit(conn, workspace_id, user_id, 'membership.activated', device['id'], {'days': days, 'until': change['until_after']}, ip)
@@ -171,7 +178,8 @@ def plans():
 def my_membership(ctx: Ctx = Depends(viewer)):
     """The current home's membership: status, plans to renew with, renewal requests and the history of changes."""
     with core.db() as conn:
-        home = conn.execute('SELECT name FROM workspaces WHERE id=?', (ctx.workspace_id,)).fetchone()
+        home = conn.execute('SELECT name, kind FROM workspaces WHERE id=?', (ctx.workspace_id,)).fetchone()
+        managed = bool(home and home['kind'] == 'space')
         frames = conn.execute('SELECT COUNT(*) FROM devices WHERE workspace_id=? AND is_bound=1 AND model<>?',
                               (ctx.workspace_id, core.BROWSER_MODEL)).fetchone()[0]
         renewals = [renewal_out(r) for r in conn.execute(
@@ -187,7 +195,7 @@ def my_membership(ctx: Ctx = Depends(viewer)):
         return {**summary(conn, ctx.workspace_id), 'home': home['name'], 'frames': frames, 'currency': 'CNY',
                 'included_days': config.settings.membership_days, 'grace_days': config.settings.membership_grace_days,
                 'plans': active_plans(conn), 'renewals': renewals, 'events': events, 'orders': orders, 'payment_note': payment_note(),
-                'can_renew': ctx.at_least('admin'), 'online_payment': _online_payment()}
+                'can_renew': ctx.at_least('admin') and not managed, 'online_payment': _online_payment()}
 
 
 def renewal_number(conn, now: float) -> str:
@@ -205,6 +213,8 @@ def request_renewal(req: RenewalRequest, ctx: Ctx = Depends(auth.admin)):
     now = time.time()
     with core.db() as conn:
         conn.begin_immediate()
+        if managed_space(conn, ctx.workspace_id):
+            raise HTTPException(409, 'space_membership_not_available')
         plan = conn.execute('SELECT * FROM member_plans WHERE id=? AND active=1', (req.plan_id,)).fetchone()
         if not plan:
             raise HTTPException(404, 'plan_not_found')
@@ -234,6 +244,9 @@ def begin_checkout(req: CheckoutRequest, ctx: Ctx = Depends(auth.admin)):
     """
     limiter.hit('membership-checkout:' + ctx.workspace_id, 20, 3600)
     from . import billing, billing_stripe
+    with core.db() as conn:
+        if managed_space(conn, ctx.workspace_id):
+            raise HTTPException(409, 'space_membership_not_available')
     if not billing_stripe.available():
         raise HTTPException(503, 'billing_not_configured')
     locale = req.locale if req.locale in ('zh', 'en') else 'zh'
