@@ -163,6 +163,23 @@ def _cost_lookup(conn) -> tuple[dict, dict]:
     return revenue, costs
 
 
+def _job_lookup(conn) -> dict:
+    """Job outcomes per creator (queued/running are active; cancelled is separate from failed)."""
+    jobs = {}
+    for row in conn.execute("SELECT user_id, status, COUNT(*) AS jobs FROM studio_jobs WHERE user_id IS NOT NULL GROUP BY user_id, status"):
+        jobs.setdefault(row['user_id'], {})[row['status']] = int(row['jobs'])
+    return jobs
+
+
+def _jobs_for(user_id: str, jobs: dict) -> dict:
+    counts = jobs.get(user_id, {})
+    succeeded, failed, cancelled = counts.get('succeeded', 0), counts.get('failed', 0), counts.get('cancelled', 0)
+    active = counts.get('queued', 0) + counts.get('running', 0)
+    finished = succeeded + failed
+    return {'succeeded': succeeded, 'failed': failed, 'cancelled': cancelled, 'active': active,
+            'failure_rate': (failed / finished) if finished else None}
+
+
 def _costs_for(user_id: str, revenue: dict, costs: dict) -> dict:
     received = int(revenue.get(user_id, 0))
     cost = costs.get(user_id) or {}
@@ -191,13 +208,23 @@ def list_ai_studio(ctx: Ctx = Depends(platform_admin)):
                           'name': artist['name'], 'artist_status': artist['artist_status'], 'disabled': bool(artist['disabled']),
                           'quota': quota_snapshot(conn, artist['user_id'], now)})
         revenue, costs = _cost_lookup(conn)
+        jobs = _job_lookup(conn)
         for item in items:
             item['costs'] = _costs_for(item['user_id'], revenue, costs)
+            item['jobs'] = _jobs_for(item['user_id'], jobs)
         plan = studio_plan(conn)
         counts = {'active': active_creator_count(conn, now), 'paid_creators': paid_creator_count(conn, now)}
         video = video_ai.settings()
         image = studio_ai.settings()
-    return {'items': items, 'counts': counts,
+        job_totals = {'succeeded': 0, 'failed': 0, 'cancelled': 0, 'active': 0}
+        for user_jobs in jobs.values():
+            job_totals['succeeded'] += int(user_jobs.get('succeeded', 0))
+            job_totals['failed'] += int(user_jobs.get('failed', 0))
+            job_totals['cancelled'] += int(user_jobs.get('cancelled', 0))
+            job_totals['active'] += int(user_jobs.get('queued', 0)) + int(user_jobs.get('running', 0))
+        job_totals['failure_rate'] = (job_totals['failed'] / (job_totals['succeeded'] + job_totals['failed'])
+                                     if job_totals['succeeded'] + job_totals['failed'] else None)
+    return {'items': items, 'counts': counts, 'jobs': job_totals,
             'plan': ({'code': plan['code'], 'name_zh': plan['name_zh'], 'name_en': plan['name_en'], 'price_cents': plan['price_cents'],
                       'currency': plan['currency'], 'images': plan['images'], 'video_seconds': plan['video_seconds'], 'days': plan['days']}
                      if plan else None),
@@ -213,14 +240,16 @@ def export_ai_costs(ctx: Ctx = Depends(platform_admin)):
     writer = csv.writer(out)
     writer.writerow(['user_id', 'artist', 'email', 'artist_status', 'plan', 'images_used', 'images_limit', 'video_seconds_used',
                      'video_seconds_limit', 'consumed_images', 'consumed_video_seconds', 'revenue_cents', 'provider_cost_cents',
-                     'gross_margin_cents', 'unpriced_usage'])
+                     'gross_margin_cents', 'unpriced_usage', 'jobs_succeeded', 'jobs_failed', 'jobs_cancelled', 'jobs_active',
+                     'failure_rate'])
     for item in data['items']:
-        quota, costs = item['quota'], item['costs']
+        quota, costs, jobs = item['quota'], item['costs'], item['jobs']
         writer.writerow([item['user_id'], item['display_name'], item['email'], item['artist_status'], quota['plan_code'],
                          quota['images']['used'], quota['images']['limit'], quota['video_seconds']['used'],
                          quota['video_seconds']['limit'], costs['consumed_images'], costs['consumed_video_seconds'],
                          costs['revenue_cents'], costs['provider_cost_cents'], costs['gross_margin_cents'],
-                         int(costs['unpriced_usage'])])
+                         int(costs['unpriced_usage']), jobs['succeeded'], jobs['failed'], jobs['cancelled'], jobs['active'],
+                         '' if jobs['failure_rate'] is None else jobs['failure_rate']])
     platform_record(ctx, 'ai_studio.costs_exported', 'all', {'rows': len(data['items'])})
     return Response('\ufeff' + out.getvalue(), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': 'attachment; filename="miowl-ai-costs.csv"'})

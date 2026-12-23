@@ -3227,5 +3227,7 @@
   "spaceCardLine": "{screens}/{limit} screens · paid through {date}",
   "spaceCardNoPeriod": "No paid monthly period yet",
   "spaceCardPaused": "content access paused",
-  "spaceCardOpen": "Screens"
+  "spaceCardOpen": "Screens",
+  "aiStudioFailureRate": "AI job failure rate",
+  "aiStudioJobsSub": "{failed} failed · {cancelled} cancelled · {active} active"
 }

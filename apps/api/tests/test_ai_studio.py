@@ -155,3 +155,26 @@ def test_unpriced_ai_usage_keeps_margin_unavailable(client, monkeypatch):
     assert item['costs']['provider_cost_cents'] == 0 and item['costs']['unpriced_usage'] is True
     with main.db() as conn:
         assert conn.execute('SELECT cost_cents FROM ai_usage WHERE job_id=?', (made.json()['id'],)).fetchone()['cost_cents'] is None
+
+
+def test_ai_job_outcomes_and_failure_rate_are_reported(client, monkeypatch):
+    monkeypatch.setenv('ARTFRAME_OPENAI_API_KEY', 'local-test-key')
+    monkeypatch.setattr(studio, 'claim_job', lambda: None)
+    painter = artist_client()
+    ok = _image(painter)
+    assert ok.status_code == 202
+    _finish(ok.json()['id'])
+    failed = _image(painter)
+    assert failed.status_code == 202
+    with main.db() as conn:
+        conn.execute("UPDATE studio_jobs SET status='failed', error='aiProviderUnavailable' WHERE id=?", (failed.json()['id'],))
+        conn.execute("UPDATE ai_usage SET status='refunded' WHERE job_id=?", (failed.json()['id'],))
+    cancelled = _image(painter)
+    assert cancelled.status_code == 202
+    assert painter.post(f"{V1}/artist/lab/jobs/{cancelled.json()['id']}/cancel").status_code == 200
+    data = client.get(f'{V1}/admin/ai-studio').json()
+    assert data['jobs'] == {'succeeded': 1, 'failed': 1, 'cancelled': 1, 'active': 0, 'failure_rate': 0.5}
+    item = next(row for row in data['items'] if row['user_id'] == _user_id(painter))
+    assert item['jobs'] == data['jobs']
+    csv = client.get(f'{V1}/admin/ai-studio/costs.csv').text
+    assert 'jobs_failed' in csv and 'failure_rate' in csv and '0.5' in csv

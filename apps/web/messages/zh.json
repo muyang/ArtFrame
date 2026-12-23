@@ -3227,5 +3227,7 @@
   "spaceCardLine": "屏幕 {screens}/{limit} · 已付至 {date}",
   "spaceCardNoPeriod": "尚无已付月费周期",
   "spaceCardPaused": "内容访问已暂停",
-  "spaceCardOpen": "屏幕"
+  "spaceCardOpen": "屏幕",
+  "aiStudioFailureRate": "AI 任务失败率",
+  "aiStudioJobsSub": "{failed} 失败 · {cancelled} 取消 · {active} 进行中"
 }

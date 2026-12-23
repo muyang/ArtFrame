@@ -13,9 +13,11 @@ type Quota = {plan_code: 'free' | 'studio'; plan_name_zh: string; plan_name_en: 
   period_start: number; period_end: number; subscription_id: string | null; price_cents: number; currency: string};
 type Costs = {revenue_cents: number; provider_cost_cents: number; gross_margin_cents: number; unpriced_usage: boolean;
   consumed_images: number; consumed_video_seconds: number};
-type Artist = {user_id: string; display_name: string; email: string; name: string; artist_status: string; disabled: boolean; quota: Quota; costs: Costs};
+type JobSummary = {succeeded: number; failed: number; cancelled: number; active: number; failure_rate: number | null};
+type Artist = {user_id: string; display_name: string; email: string; name: string; artist_status: string; disabled: boolean; quota: Quota; costs: Costs;
+  jobs: JobSummary};
 type Plan = {code: string; name_zh: string; name_en: string; price_cents: number; currency: string; images: number; video_seconds: number; days: number};
-type Studio = {items: Artist[]; counts: {active: number; paid_creators: number}; plan: Plan | null;
+type Studio = {items: Artist[]; counts: {active: number; paid_creators: number}; jobs: JobSummary; plan: Plan | null;
   services: {image_configured: boolean; video_configured: boolean; image_cost_cents: number | null; video_cost_cents: number | null}};
 
 export function AiStudioPanel({onNotice, onChanged}: {onNotice: (k: string) => void; onChanged: () => void}) {
@@ -34,6 +36,8 @@ export function AiStudioPanel({onNotice, onChanged}: {onNotice: (k: string) => v
     {data && <section className="kpi-grid">
       <Kpi label={t('aiStudioActive')} value={data.counts.active}/>
       <Kpi label={t('aiStudioPaidCreators')} value={data.counts.paid_creators}/>
+      <Kpi label={t('aiStudioFailureRate')} value={data.jobs.failure_rate === null ? '—' : `${Math.round(data.jobs.failure_rate * 100)}%`}
+        sub={t('aiStudioJobsSub', {failed: data.jobs.failed, cancelled: data.jobs.cancelled, active: data.jobs.active})}/>
     </section>}
     {data && (!data.services.image_configured || !data.services.video_configured) && <p className="callout callout-warn">{t('aiStudioServicesOff')}</p>}
     {data && data.services.image_cost_cents === null && data.services.video_cost_cents === null && <p className="callout callout-warn">{t('aiStudioCostRatesMissing')}</p>}
