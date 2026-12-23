@@ -2,8 +2,8 @@
 /** Pilot invitations: one-time links for the first Shanghai / Hangzhou households. */
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
-import {Copy, MailPlus, Trash2} from 'lucide-react';
-import {api, errorKey, formatMoney, formatTime} from '@/lib/api';
+import {Copy, Download, MailPlus, Trash2} from 'lucide-react';
+import {api, downloadFile, errorKey, formatMoney, formatTime} from '@/lib/api';
 import {useSites} from '@/lib/site';
 import {Kpi} from '../shell/ui';
 
@@ -108,7 +108,9 @@ export function PilotSummary({onNotice}: {onNotice: (k: string) => void}) {
   const {invites, homes, content, hardware, spaces, north_america, ai_creators, gate4} = data;
   const accepted = (row: {accepted: number; total: number}) => t('amPilotAcceptedOf', {accepted: row.accepted, total: row.total});
   return <section className="team-section">
-    <div className="section-heading"><div><h2>{t('amPilotOverviewTitle')}</h2><p>{t('amPilotOverviewHint')}</p></div></div>
+    <div className="section-heading"><div><h2>{t('amPilotOverviewTitle')}</h2><p>{t('amPilotOverviewHint')}</p></div>
+      <button className="button small" title={t('amPilotExportHint')} onClick={() => void downloadFile('/api/admin/pilot/summary.csv', 'miowl-pilot-snapshot.csv').catch(e => onNotice(errorKey(e)))}><Download size={15}/>{t('amPilotExportSnapshot')}</button>
+    </div>
     <section className="kpi-grid">
       <Kpi label={t('amPilotMetric_invites')} value={invites.accepted} sub={t('amPilotInviteSub', {pending: invites.pending, total: invites.total})}/>
       <Kpi label={t('amPilotMetric_active')} value={homes.active_members} sub={t('amPilotActiveSub', {accepted: homes.accepted})}/>

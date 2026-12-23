@@ -7478,6 +7478,26 @@
         ]
       }
     },
+    "/api/v1/admin/pilot/summary.csv": {
+      "get": {
+        "description": "A cumulative pilot snapshot for the weekly review (one row plus a generated timestamp).",
+        "operationId": "pilot_snapshot_csv_api_v1_admin_pilot_summary_csv_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pilot Snapshot Csv",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
     "/api/v1/admin/products": {
       "get": {
         "description": "Every product, hidden ones included, with how many orders each has had.",

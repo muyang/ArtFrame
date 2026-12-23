@@ -104,6 +104,11 @@ def test_pilot_summary_reports_only_existing_modules(client):
     assert summary['gate4']['paid_homes'] == {'target': 15, 'actual': 1}
     assert summary['gate4']['spaces_paid'] == {'target': 3, 'actual': 0}
     assert summary['gate4']['preorder_units'] == {'target': 20, 'actual': 0}
+    export = client.get(f'{V1}/admin/pilot/summary.csv')
+    assert export.status_code == 200 and 'miowl-pilot-snapshot-' in export.headers['content-disposition']
+    text = export.text
+    assert 'report_version' in text and 'pilot-snapshot-v1' in text and 'invites.accepted' in text
+    assert 'gate4.paid_homes.target' in text and 'gate4.spaces_paid.actual' in text
     assert summary['hardware']['trial_registrations'] == 1
     assert summary['content']['artists'] == 0 and summary['content']['published'] == 0
     assert artist_client('not-admin-summary@example.com').get(f'{V1}/admin/pilot/summary').status_code in (401, 403)

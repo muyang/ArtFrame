@@ -11,6 +11,8 @@ from billing, so an invitation can never be charged or mistaken for a hardware o
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 import secrets
 import time
@@ -259,6 +261,39 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
             'preorder_units': {'target': 20, 'actual': preorder_units},
         },
     }
+
+
+
+def _flatten(value, prefix: str, out: dict) -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _flatten(item, f'{prefix}.{key}' if prefix else str(key), out)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            label = item.get('city') if isinstance(item, dict) and item.get('city') else (
+                str(item.get('days')) if isinstance(item, dict) and item.get('days') is not None else str(index))
+            _flatten(item, f'{prefix}.{label}' if prefix else label, out)
+    else:
+        out[prefix] = value
+
+
+@admin.get('/pilot/summary.csv')
+def pilot_snapshot_csv(ctx: Ctx = Depends(platform_admin)):
+    """A cumulative pilot snapshot for the weekly review (one row plus a generated timestamp)."""
+    data = pilot_summary(ctx)
+    flat: dict = {}
+    _flatten(data, '', flat)
+    flat['report_version'] = 'pilot-snapshot-v1'
+    flat['scope'] = 'cumulative'
+    flat['generated_at_iso'] = time.strftime('%Y-%m-%dT%H:%M:%S%z', time.localtime(data['generated_at']))
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=list(flat.keys()))
+    writer.writeheader()
+    writer.writerow(flat)
+    platform_record(ctx, 'pilot.snapshot_exported', 'snapshot', {'report_version': 'pilot-snapshot-v1'})
+    filename = 'miowl-pilot-snapshot-' + time.strftime('%Y%m%d-%H%M%S', time.localtime(data['generated_at'])) + '.csv'
+    return Response('\ufeff' + out.getvalue(), media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': f'attachment; filename="{filename}"'})
 
 
 @admin.post('/pilot-invites', status_code=201)
