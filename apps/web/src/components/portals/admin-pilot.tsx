@@ -89,6 +89,7 @@ type Summary = {
   content: {artists: number; published: number; pending_review: number};
   hardware: {trial_registrations: number};
   spaces: {active: number; onboarding: number; new_inquiries: number};
+  ai_creators: {active: number; paid: number};
 };
 
 /** The first-cohort cockpit. It shows only modules that exist; missing modules are named rather than faked as zero. */
@@ -101,7 +102,7 @@ export function PilotSummary({onNotice}: {onNotice: (k: string) => void}) {
   }, [onNotice]);
   useEffect(() => {void load();}, [load]);
   if (!data) return <section className="team-section"><p className="muted">{t('loading')}</p></section>;
-  const {invites, homes, content, hardware, spaces} = data;
+  const {invites, homes, content, hardware, spaces, ai_creators} = data;
   const accepted = (row: {accepted: number; total: number}) => t('amPilotAcceptedOf', {accepted: row.accepted, total: row.total});
   return <section className="team-section">
     <div className="section-heading"><div><h2>{t('amPilotOverviewTitle')}</h2><p>{t('amPilotOverviewHint')}</p></div></div>
@@ -114,6 +115,7 @@ export function PilotSummary({onNotice}: {onNotice: (k: string) => void}) {
       <Kpi label={t('amPilotMetric_content')} value={`${content.artists} / ${content.published}`} sub={t('amPilotContentSub', {pending: content.pending_review})}/>
       <Kpi label={t('amPilotMetric_hardware')} value={hardware.trial_registrations} sub={t('amPilotHardwareSub')}/>
       <Kpi label={t('amPilotMetric_spaces')} value={spaces.active} sub={t('amPilotSpaceSub', {onboarding: spaces.onboarding, inquiries: spaces.new_inquiries})}/>
+      <Kpi label={t('amPilotMetric_ai')} value={ai_creators.paid} sub={t('amPilotAiSub', {active: ai_creators.active})}/>
     </section>
     <div className="pilot-breakdowns">
       <div><h3>{t('amPilotByCity')}</h3>{invites.by_city.map(row => <div key={row.city} className="pilot-row"><span>{t(`pilotCity_${row.city}`)}</span><strong>{accepted(row)}</strong></div>)}</div>

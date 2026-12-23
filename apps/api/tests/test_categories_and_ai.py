@@ -6,7 +6,7 @@ import json
 import time
 from uuid import uuid4
 
-from apps.api.app import studio_ai
+from apps.api.app import main, studio_ai
 from test_collecting import library
 from test_membership import published_work
 from test_portals import V1, artist_client, photo, upload_work
@@ -138,6 +138,9 @@ def test_an_artist_makes_a_study_from_their_own_work_and_keeps_it_as_a_labelled_
             break
         time.sleep(0.05)
     assert result['status'] == 'succeeded' and len(calls) == 1 and calls[0].full_url.endswith('/images/edits')
+    with main.db() as conn:
+        usage = conn.execute('SELECT status FROM ai_usage WHERE job_id=?', (job.json()['id'],)).fetchone()
+    assert usage['status'] == 'consumed'
     assert painter.get(result['result_url']).headers['content-type'] == 'image/jpeg'
     assert stranger.get(result['result_url']).status_code == 404 and client.get(f'{V1}/studio/ai/jobs').json()['jobs'] == []
 

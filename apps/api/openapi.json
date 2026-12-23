@@ -71,6 +71,21 @@
         "title": "ActivateSpaceRequest",
         "type": "object"
       },
+      "ActivateStudioRequest": {
+        "properties": {
+          "payment_reference": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Payment Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_reference"
+        ],
+        "title": "ActivateStudioRequest",
+        "type": "object"
+      },
       "Adjustment": {
         "properties": {
           "days": {
@@ -4367,6 +4382,76 @@
         "summary": "Put Services",
         "tags": [
           "Website admin"
+        ]
+      }
+    },
+    "/api/v1/admin/ai-studio": {
+      "get": {
+        "operationId": "list_ai_studio_api_v1_admin_ai_studio_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Ai Studio",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/ai-studio/{user_id}/activate": {
+      "post": {
+        "description": "Record an offline payment and start a 30-day Studio subscription for an active artist.",
+        "operationId": "activate_ai_studio_api_v1_admin_ai_studio__user_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateStudioRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activate Ai Studio",
+        "tags": [
+          "Admin portal"
         ]
       }
     },

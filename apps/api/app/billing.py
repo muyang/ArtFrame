@@ -63,6 +63,20 @@ def create_pending_order(conn, *, owner_type: str, owner_id: str, product: str, 
     return conn.execute(ORDER_SQL + ' WHERE o.id=?', (order_id,)).fetchone()
 
 
+def record_paid_manual_order(conn, *, owner_type: str, owner_id: str, product: str, description_zh: str, description_en: str,
+                             amount_cents: int, currency: str, provider_ref: str, metadata: dict, created_by: str, now: float):
+    """Create one offline-paid order (used when an administrator has already received the money)."""
+    order = create_pending_order(conn, owner_type=owner_type, owner_id=owner_id, product=product, description_zh=description_zh,
+                                 description_en=description_en, amount_cents=amount_cents, currency=currency, provider='manual',
+                                 metadata=metadata, created_by=created_by, now=now)
+    conn.execute("UPDATE billing_orders SET status='paid', provider_ref=?, paid_at=? WHERE id=?", (provider_ref, now, order['id']))
+    conn.execute('''INSERT INTO billing_transactions(id,order_id,kind,amount_cents,currency,provider,provider_ref,status,note,created_by,created_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
+                 ('bt_' + secrets.token_hex(10), order['id'], 'payment', amount_cents, currency, 'manual', provider_ref,
+                  'succeeded', '', created_by, now))
+    return conn.execute(ORDER_SQL + ' WHERE o.id=?', (order['id'],)).fetchone()
+
+
 def record_membership_renewal(conn, renewal, reference: str, actor_user_id, now: float) -> str:
     """Write the paid ledger entry for a confirmed membership renewal, once."""
     existing = conn.execute("SELECT id FROM billing_orders WHERE product='membership' AND source_ref=?",

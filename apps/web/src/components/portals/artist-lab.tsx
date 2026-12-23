@@ -8,15 +8,17 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {Clapperboard, Expand, ImagePlus, Info, Loader, Palette, PenLine, Sparkles, Trash2, X} from 'lucide-react';
-import {api, ArtistWork, errorKey, mediaUrl} from '@/lib/api';
+import {api, ArtistWork, errorKey, formatMoney, mediaUrl} from '@/lib/api';
 import {CategoryOptions} from '@/lib/categories';
 import Modal from '../modal';
-import {Section} from '../shell/gallery';
+import {formatDay, Section} from '../shell/gallery';
 
 type Mode = 'style' | 'outpaint' | 'generate' | 'animate';
 type Job = {id: string; status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled'; error: string | null; result_url: string | null; created_at: number;
   mode: Mode; style: string; layout: 'landscape' | 'portrait' | 'square'; model: string; prompt: string; work_id: string | null; adopted?: string; seconds?: number | null; media_type?: 'image' | 'video'};
-type Lab = {configured: boolean; model: string; jobs: Job[]; video: {configured: boolean; model: string; durations: number[]}};
+type StudioPlan = {code: string; name_zh: string; name_en: string; price_cents: number; currency: string; images: number; video_seconds: number; days: number};
+type Quota = {plan_code: 'free' | 'studio'; plan_name_zh: string; plan_name_en: string; images: {limit: number; used: number; remaining: number}; video_seconds: {limit: number; used: number; remaining: number}; period_start: number; period_end: number; subscription_id: string | null; price_cents: number; currency: string};
+type Lab = {configured: boolean; model: string; jobs: Job[]; video: {configured: boolean; model: string; durations: number[]}; quota: Quota; studio_plan: StudioPlan | null};
 const MODES: {key: Mode; icon: typeof Palette}[] = [{key: 'style', icon: Palette}, {key: 'outpaint', icon: Expand}, {key: 'generate', icon: PenLine}, {key: 'animate', icon: Clapperboard}];
 const STYLES = ['ink', 'watercolor', 'oil', 'film', 'natural'] as const;
 const LAYOUTS = ['landscape', 'portrait', 'square'] as const;
@@ -54,15 +56,25 @@ export function LabView({works, onNotice, onAdopted}: {works: ArtistWork[]; onNo
   const act = async (action: () => Promise<unknown>, done: string) => {try {await action(); onNotice(done); await load();} catch (e) {onNotice(errorKey(e)); await load();}};
   const needsWork = mode !== 'generate';
   const service = mode === 'animate' ? lab?.video : lab;
-  const ready = Boolean(service?.configured) && consent && (!needsWork || Boolean(workId)) && (mode === 'outpaint' || mode === 'animate' || (mode === 'style' ? style !== 'natural' || prompt.trim() : prompt.trim()));
+  const studioPlan = lab?.studio_plan;
+  const requestedSeconds = mode === 'animate' ? (seconds || lab?.video.durations[0] || 0) : 0;
+  const hasQuota = Boolean(lab?.quota) && (mode === 'animate' ? lab!.quota.plan_code === 'studio' && lab!.quota.video_seconds.remaining >= requestedSeconds : lab!.quota.images.remaining >= 1);
+  const ready = Boolean(service?.configured) && consent && (!needsWork || Boolean(workId)) && hasQuota && (mode === 'outpaint' || mode === 'animate' || (mode === 'style' ? style !== 'natural' || prompt.trim() : prompt.trim()));
   return <>
     <div className="callout callout-info"><Info size={18}/><div><strong>{t('labRulesTitle')}</strong>
       <ul className="lab-rules"><li>{t('labRule1')}</li><li>{t('labRule2')}</li><li>{t('labRule3')}</li><li>{t('labRule4')}</li></ul></div></div>
     {lab && !lab.configured && <div className="callout"><Sparkles size={18}/><div><strong>{t('labOffTitle')}</strong><p>{t('labOffBody')}</p></div></div>}
     {lab && !lab.video.configured && <div className="callout"><Clapperboard size={18}/><div><strong>{t('labVideoOffTitle')}</strong><p>{t('labVideoOffBody')}</p></div></div>}
+    {lab && <div className="callout callout-info"><Sparkles size={18}/><div><strong>{t('labQuotaTitle')}</strong>
+      <p>{lab.quota.plan_code === 'studio' ? t('labQuotaStudio', {images: lab.quota.images.remaining, seconds: lab.quota.video_seconds.remaining}) : t('labQuotaFree', {images: lab.quota.images.remaining})}</p>
+      <p className="help-text">{t('labQuotaUntil', {date: formatDay(locale, lab.quota.period_end)})}</p>
+      {lab.quota.images.remaining <= 0 && <p className="help-text">{t('labQuotaImagesEmpty')}</p>}
+      {lab.quota.plan_code === 'studio' && lab.quota.video_seconds.remaining <= 0 && <p className="help-text">{t('labQuotaVideoEmpty')}</p>}
+      {lab.quota.plan_code === 'free' && studioPlan && <p className="help-text">{t('labStudioOffer', {price: formatMoney(locale, studioPlan.price_cents), days: studioPlan.days, images: studioPlan.images, video: studioPlan.video_seconds})} {t('labStudioContact')}</p>}
+    </div></div>}
     <form className="panel lab-form" onSubmit={submit}>
       <div className="lab-modes" role="radiogroup" aria-label={t('labMode')}>{MODES.map(({key: k, icon: Icon}) =>
-        <button type="button" key={k} role="radio" aria-checked={mode === k} className={mode === k ? 'selected' : ''} onClick={() => setMode(k)}>
+        <button type="button" key={k} role="radio" aria-checked={mode === k} className={mode === k ? 'selected' : ''} disabled={k === 'animate' && Boolean(lab) && lab?.quota.plan_code !== 'studio'} title={k === 'animate' && lab && lab.quota.plan_code !== 'studio' ? t('aiPlanRequired') : undefined} onClick={() => setMode(k)}>
           <Icon size={20}/><strong>{t(`labMode_${k}`)}</strong><small>{t(`labModeHint_${k}`)}</small><em>{t(k === 'generate' ? 'aiUse_generated' : 'aiUse_assisted')}</em></button>)}</div>
       <div className="form-grid">
         {needsWork && <label className="field-label">{t('labSource')}

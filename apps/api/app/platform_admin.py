@@ -94,6 +94,10 @@ def overview(ctx: Ctx = Depends(platform_admin)):
             'members_expiring': count('SELECT COUNT(*) FROM workspaces WHERE member_until>? AND member_until<=?', now, now + 30 * 86400),
             'pending_renewals': count("SELECT COUNT(*) FROM member_renewals WHERE status='pending'"),
             'space_inquiries_new': count("SELECT COUNT(*) FROM space_inquiries WHERE status='new'"),
+            'ai_studio_active': count('''SELECT COUNT(DISTINCT s.user_id) FROM ai_subscriptions s
+                                          JOIN artist_profiles p ON p.user_id=s.user_id AND p.status='active'
+                                          JOIN users u ON u.id=s.user_id AND u.disabled=0
+                                          WHERE s.status='active' AND s.period_start<=? AND s.period_end>?''', now, now),
             'pending_editions': count("SELECT COUNT(*) FROM acquisitions WHERE status='pending'"),
             'editions_sold': count("SELECT COUNT(*) FROM acquisitions WHERE status='confirmed'"),
             'works_leaving': count("SELECT COUNT(*) FROM artworks WHERE catalog_status='approved' AND withdraw_at IS NOT NULL"),

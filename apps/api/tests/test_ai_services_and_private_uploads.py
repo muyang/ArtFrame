@@ -7,6 +7,12 @@ from uuid import uuid4
 
 from apps.api.app import config, main, video_ai
 from test_portals import V1, artist_client, photo, upload_work
+
+
+def start_studio(admin, artist, reference='TEST-AI-ACTIVATION'):
+    user_id = artist.get(f'{V1}/auth/me').json()['user']['id']
+    response = admin.post(f'{V1}/admin/ai-studio/{user_id}/activate', json={'payment_reference': reference})
+    assert response.status_code == 201, response.text
 from test_screen_walls import mp4_metadata
 
 
@@ -40,6 +46,8 @@ def test_an_artist_brings_a_still_work_to_life_and_keeps_the_clip_as_a_labelled_
     assert painter.post(f'{V1}/artist/lab/jobs', json=payload).json()['detail'] == 'aiNotConfigured'
     client.put(f'{V1}/admin/ai-services', json={'video': {'api_key': 'key_video_secret_9876'}})
     assert painter.post(f'{V1}/artist/lab/jobs', json={**payload, 'seconds': 7}).json()['detail'] == 'aiSecondsInvalid'
+    assert painter.post(f'{V1}/artist/lab/jobs', json=payload).json()['detail'] == 'aiPlanRequired'
+    start_studio(client, painter)
     calls, states = [], ['PENDING', 'RUNNING', 'SUCCEEDED']
 
     def video_api(request, timeout):
@@ -80,8 +88,10 @@ def test_a_failed_video_task_fails_the_study(client, monkeypatch):
     painter = artist_client()
     work = upload_work(painter)
     client.put(f'{V1}/admin/ai-services', json={'video': {'api_key': 'key_video_secret_9876'}})
+    start_studio(client, painter)
     monkeypatch.setattr(video_ai, 'urlopen', lambda request, timeout: io.BytesIO(json.dumps({'id': 't', 'status': 'FAILED'}).encode()))
-    painter.post(f'{V1}/artist/lab/jobs', json={'request_key': str(uuid4()), 'mode': 'animate', 'work_id': work['id'], 'consent': True})
+    made = painter.post(f'{V1}/artist/lab/jobs', json={'request_key': str(uuid4()), 'mode': 'animate', 'work_id': work['id'], 'consent': True})
+    assert made.status_code == 202, made.text
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
         result = painter.get(f'{V1}/artist/lab').json()['jobs'][0]
@@ -89,6 +99,9 @@ def test_a_failed_video_task_fails_the_study(client, monkeypatch):
             break
         time.sleep(0.05)
     assert result['status'] == 'failed' and result['error'] == 'aiVideoFailed'
+    with main.db() as conn:
+        usage = conn.execute('SELECT status FROM ai_usage WHERE job_id=?', (made.json()['id'],)).fetchone()
+    assert usage['status'] == 'refunded'
 
 
 def test_the_local_player_is_offered_in_development_only(client, monkeypatch):

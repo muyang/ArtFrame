@@ -2,7 +2,7 @@
 
 日期：2026-12-23  
 适用：90 天付费试点（首期上海、杭州）  
-当前数据源：`pilot_invites`、`workspaces`、`memberships`、`devices`、`playback_events`、`billing_orders`、`artworks`、`store_trials`、`spaces`、`space_inquiries`。
+当前数据源：`pilot_invites`、`workspaces`、`memberships`、`devices`、`playback_events`、`billing_orders`、`artworks`、`store_trials`、`spaces`、`space_inquiries`、`ai_subscriptions`、`ai_usage`。
 
 ## 当前已上线的指标
 
@@ -17,6 +17,7 @@
 | 艺术家 / 已发布作品 | 有已批准作品的去重艺术家账号数 / 已批准艺术家作品数 | `artworks`（source=artist, catalog_status=approved） | 待审、拒绝、平台示例、用户私有上传 |
 | 硬件试用登记 | 去重邮箱的硬件试用登记数 | `store_trials` | 其中不是预订单；预订单字段尚未上线 |
 | 已启用空间 | `spaces.status='active'` 的空间数 | `spaces` | onboarding、询价、已暂停/已结束 |
+| 付费创作者 | 有效 Studio 订阅且本订阅期至少一次成功生成的创作者账号数 | `ai_subscriptions` + `ai_usage`（`status='consumed'`） | 只有免费预览、只有订阅但无成功生成、内部账号 |
 
 当前 `GET /api/v1/admin/pilot/summary` 只返回上表数据。空间、创作者 AI 付费、线上付款、退款、收入池和硬件预订单会在对应模块上线后补充；管理后台的“会员 › 试点”页面会同时显示邀请链接、批次、家庭与内容情况。
 

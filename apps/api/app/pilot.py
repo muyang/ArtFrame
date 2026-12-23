@@ -208,6 +208,15 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
         spaces_active = count("SELECT COUNT(*) FROM spaces WHERE status='active'")
         spaces_onboarding = count("SELECT COUNT(*) FROM spaces WHERE status='onboarding'")
         spaces_new = count("SELECT COUNT(*) FROM space_inquiries WHERE status='new'")
+        ai_active = count('''SELECT COUNT(DISTINCT s.user_id) FROM ai_subscriptions s
+                               JOIN artist_profiles p ON p.user_id=s.user_id AND p.status='active'
+                               JOIN users u ON u.id=s.user_id AND u.disabled=0
+                               WHERE s.status='active' AND s.period_start<=? AND s.period_end>?''', now, now)
+        ai_paid = count('''SELECT COUNT(DISTINCT s.user_id) FROM ai_subscriptions s
+                            JOIN ai_usage u ON u.subscription_id=s.id AND u.status='consumed'
+                            JOIN artist_profiles p ON p.user_id=s.user_id AND p.status='active'
+                            JOIN users x ON x.id=s.user_id AND x.disabled=0
+                            WHERE s.status='active' AND s.period_start<=? AND s.period_end>?''', now, now)
     return {
         'generated_at': now,
         'invites': {'total': invites, 'accepted': accepted, 'pending': pending, 'expired': expired, 'revoked': revoked,
@@ -217,6 +226,7 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
         'content': {'artists': artists, 'published': published, 'pending_review': pending_works},
         'hardware': {'trial_registrations': hardware},
         'spaces': {'active': spaces_active, 'onboarding': spaces_onboarding, 'new_inquiries': spaces_new},
+        'ai_creators': {'active': ai_active, 'paid': ai_paid},
     }
 
 

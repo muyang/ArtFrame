@@ -87,8 +87,15 @@ def lab(ctx: Ctx = Depends(artist)):
     with core.db() as conn:
         rows = conn.execute('SELECT * FROM studio_jobs WHERE user_id=? AND workspace_id IS NULL ORDER BY created_at DESC LIMIT 30', (ctx.user_id,)).fetchall()
     video = video_ai.settings()
+    from . import ai_creator
+    with core.db() as conn:
+        quota = ai_creator.quota_snapshot(conn, ctx.user_id)
+        plan = ai_creator.studio_plan(conn)
     return {'configured': bool(studio_ai.api_key()), 'model': studio_ai.model_name(), 'jobs': [job_out(r) for r in rows],
-            'video': {'configured': bool(video['api_key']), 'model': video['model'], 'durations': video['durations']}}
+            'video': {'configured': bool(video['api_key']), 'model': video['model'], 'durations': video['durations']}, 'quota': quota,
+            'studio_plan': ({'code': plan['code'], 'name_zh': plan['name_zh'], 'name_en': plan['name_en'],
+                             'price_cents': plan['price_cents'], 'currency': plan['currency'], 'images': plan['images'],
+                             'video_seconds': plan['video_seconds'], 'days': plan['days']} if plan else None)}
 
 
 @router.get('/lab/media/{name}')
@@ -142,6 +149,9 @@ def create_job(req: LabRequest, ctx: Ctx = Depends(active_artist)):
         if count >= 20 or mine >= 3:
             raise HTTPException(429, 'aiQueueFull')
         job_id, now = secrets.token_hex(16), time.time()
+        from . import ai_creator
+        quota_kind = 'video' if req.mode == 'animate' else 'image'
+        ai_creator.reserve_quota(conn, ctx.user_id, job_id, quota_kind, seconds if req.mode == 'animate' else 1, now)
         conn.execute('INSERT INTO studio_jobs (id,request_key,config,digest,status,created_at,updated_at,workspace_id,user_id) VALUES (?,?,?,?,?,?,?,NULL,?)',
                      (job_id, req.request_key, json.dumps(config), digest, 'queued', now, now, ctx.user_id))
         log(conn, ctx, 'artist.lab_job_created', job_id, {'mode': req.mode})
@@ -157,10 +167,13 @@ def own_job(conn, ctx: Ctx, job_id: str):
 
 @router.post('/lab/jobs/{job_id}/cancel')
 def cancel_job(job_id: str, ctx: Ctx = Depends(artist)):
+    now = time.time()
     with core.db() as conn:
         own_job(conn, ctx, job_id)
-        if not conn.execute("UPDATE studio_jobs SET status='cancelled',updated_at=? WHERE id=? AND status='queued'", (time.time(), job_id)).rowcount:
+        if not conn.execute("UPDATE studio_jobs SET status='cancelled',updated_at=? WHERE id=? AND status='queued'", (now, job_id)).rowcount:
             raise HTTPException(409, 'aiCannotCancel')
+        from . import ai_creator
+        ai_creator.mark_usage(conn, job_id, 'refunded', now)
     return {'status': 'cancelled'}
 
 

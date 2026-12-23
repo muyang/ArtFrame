@@ -937,6 +937,56 @@ def m024_space_subscriptions(conn) -> None:
         'CREATE INDEX IF NOT EXISTS spaces_by_workspace ON spaces(workspace_id)'])
 
 
+
+def m025_ai_studio(conn) -> None:
+    """AI Studio plans, subscriptions and the quota usage ledger for the artist lab."""
+    now = time.time()
+    conn.script([f'''CREATE TABLE IF NOT EXISTS ai_plans (
+          code TEXT PRIMARY KEY,
+          name_zh TEXT NOT NULL,
+          name_en TEXT NOT NULL,
+          price_cents INTEGER NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'CNY',
+          images INTEGER NOT NULL,
+          video_seconds INTEGER NOT NULL,
+          days INTEGER NOT NULL,
+          active INTEGER NOT NULL DEFAULT 1,
+          sort INTEGER NOT NULL DEFAULT 0,
+          created_at {F} NOT NULL,
+          updated_at {F} NOT NULL)''',
+        f'''CREATE TABLE IF NOT EXISTS ai_subscriptions (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          plan_code TEXT NOT NULL REFERENCES ai_plans(code),
+          status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','expired','cancelled')),
+          period_start {F} NOT NULL,
+          period_end {F} NOT NULL,
+          order_id TEXT REFERENCES billing_orders(id) ON DELETE SET NULL,
+          created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+          created_at {F} NOT NULL,
+          updated_at {F} NOT NULL)''',
+        f'''CREATE TABLE IF NOT EXISTS ai_usage (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          job_id TEXT NOT NULL UNIQUE,
+          plan_code TEXT NOT NULL,
+          subscription_id TEXT REFERENCES ai_subscriptions(id) ON DELETE SET NULL,
+          kind TEXT NOT NULL CHECK(kind IN ('image','video')),
+          image_units INTEGER NOT NULL DEFAULT 0,
+          video_seconds INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'reserved' CHECK(status IN ('reserved','consumed','refunded')),
+          created_at {F} NOT NULL,
+          updated_at {F} NOT NULL)''',
+        'CREATE INDEX IF NOT EXISTS ai_subscriptions_by_user ON ai_subscriptions(user_id, period_end)',
+        'CREATE INDEX IF NOT EXISTS ai_usage_by_user ON ai_usage(user_id, created_at)',
+        'CREATE INDEX IF NOT EXISTS ai_usage_by_subscription ON ai_usage(subscription_id, status)',
+        'CREATE INDEX IF NOT EXISTS ai_usage_by_status ON ai_usage(status, updated_at)'])
+    if not conn.execute("SELECT 1 FROM ai_plans WHERE code='studio'").fetchone():
+        conn.execute('''INSERT INTO ai_plans(code,name_zh,name_en,price_cents,currency,images,video_seconds,days,active,sort,created_at,updated_at)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)''',
+                     ('studio', 'AI Studio', 'AI Studio', 9900, 'CNY', 30, 20, 30, 1, 1, now, now))
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -962,6 +1012,7 @@ MIGRATIONS = [
     (22, 'stripe_checkout', m022_stripe_checkout),
     (23, 'space_inquiries', m023_space_inquiries),
     (24, 'space_subscriptions', m024_space_subscriptions),
+    (25, 'ai_studio', m025_ai_studio),
 ]
 
 

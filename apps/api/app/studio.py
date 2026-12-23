@@ -266,7 +266,11 @@ def perform_job(config, workspace_id, user_id=None):
 async def run_queue():
     # External image requests have no safe automatic retry after an interrupted response.
     with core.db() as conn:
-        conn.execute("UPDATE studio_jobs SET status='failed',error='aiInterrupted',updated_at=? WHERE status='running'", (time.time(),))
+        now = time.time()
+        from . import ai_creator
+        for row in conn.execute("SELECT id FROM studio_jobs WHERE status='running'").fetchall():
+            ai_creator.mark_usage(conn, row['id'], 'refunded', now)
+        conn.execute("UPDATE studio_jobs SET status='failed',error='aiInterrupted',updated_at=? WHERE status='running'", (now,))
     # Two workers: a video takes minutes and must not hold up every picture behind it.
     await asyncio.gather(worker(), worker())
 
@@ -286,5 +290,8 @@ async def worker():
         except (OSError, HTTPException, AttributeError):
             error = 'aiInvalidResult'
         with core.db() as conn:
+            now = time.time()
             conn.execute('UPDATE studio_jobs SET status=?,result_url=?,error=?,updated_at=? WHERE id=?',
-                         ('failed' if error else 'succeeded', result, error, time.time(), job_id))
+                         ('failed' if error else 'succeeded', result, error, now, job_id))
+            from . import ai_creator
+            ai_creator.mark_usage(conn, job_id, 'refunded' if error else 'consumed', now)
