@@ -3626,6 +3626,48 @@
         "title": "Sleep",
         "type": "object"
       },
+      "SpaceRecordRequest": {
+        "properties": {
+          "authorization_summary": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Authorization Summary",
+            "type": "string"
+          },
+          "content_summary": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Content Summary",
+            "type": "string"
+          },
+          "kind": {
+            "default": "monthly",
+            "enum": [
+              "deployment",
+              "monthly",
+              "authorization",
+              "exit",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "notes": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "period": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Period",
+            "type": "string"
+          }
+        },
+        "title": "SpaceRecordRequest",
+        "type": "object"
+      },
       "SpaceStatusRequest": {
         "properties": {
           "note": {
@@ -8488,6 +8530,95 @@
           }
         },
         "summary": "Pause Space",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/spaces/{space_id}/records": {
+      "get": {
+        "operationId": "list_space_records_api_v1_admin_spaces__space_id__records_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Space Records",
+        "tags": [
+          "Admin portal"
+        ]
+      },
+      "post": {
+        "description": "Add a deployment, monthly-content, commercial-authorisation, exit or other service record.",
+        "operationId": "add_space_record_api_v1_admin_spaces__space_id__records_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "title": "Space Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Space Record",
         "tags": [
           "Admin portal"
         ]

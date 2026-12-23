@@ -22,6 +22,10 @@ type Space = {id: string; inquiry_id: string; name: string; contact_name: string
   period_end: number | null; started_at: number | null; paused_at: number | null; ended_at: number | null; status_note: string;
   created_at: number; updated_at: number; orders: SpaceOrder[]};
 type SpaceList = {items: Space[]; counts: Record<string, number>; total: number};
+type SpaceRecord = {id: string; space_id: string; kind: 'deployment' | 'monthly' | 'authorization' | 'exit' | 'other';
+  period: string; content_summary: string; authorization_summary: string; notes: string; created_by: string | null;
+  created_by_email: string; created_at: number};
+const RECORD_KINDS = ['deployment', 'monthly', 'authorization', 'exit', 'other'] as const;
 
 export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => void; onChanged: () => void}) {
   const t = useTranslations();
@@ -31,6 +35,7 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
   const [filter, setFilter] = useState('');
   const [selected, setSelected] = useState<SpaceInquiry | null>(null);
   const [busySpace, setBusySpace] = useState('');
+  const [recordsFor, setRecordsFor] = useState<Space | null>(null);
   const load = useCallback(async () => {
     try {
       const [inquiries, active] = await Promise.all([api<Spaces>('/api/admin/space-inquiries'), api<SpaceList>('/api/admin/spaces')]);
@@ -108,6 +113,7 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
               </span>
               <span>{row.period_end ? formatDay(locale, row.period_end) : '—'}</span>
               <span className="space-actions">
+                <button type="button" className="button small" onClick={() => setRecordsFor(row)}>{t('spaceRecords')}</button>
                 {row.status === 'active' && !pendingMonthly && <button type="button" className="button small" disabled={busySpace === row.id} onClick={() => void nextInvoice(row)}>{t('spaceNextInvoice')}</button>}
                 {row.status === 'active' && pendingMonthly && <small>{t('spaceInvoicePending')}</small>}
                 {row.status === 'active' && <button type="button" className="button small" disabled={busySpace === row.id} onClick={() => void applySpaceStatus(row, 'pause')}>{t('spacePause')}</button>}
@@ -119,6 +125,7 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
       </div>
     </section>
     {selected && <InquiryDialog inquiry={selected} onClose={() => setSelected(null)} onChanged={async () => {setSelected(null); await load(); onChanged();}} onNotice={onNotice}/>}
+    {recordsFor && <SpaceRecordsDialog space={recordsFor} onClose={() => setRecordsFor(null)} onNotice={onNotice}/>}
   </>;
 }
 
@@ -177,5 +184,49 @@ function InquiryDialog({inquiry, onClose, onChanged, onNotice}: {inquiry: SpaceI
       {error && <p className="form-error" role="alert">{t(t.has(error) ? error : 'requestError')}</p>}
       <div className="modal-actions"><button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button><button type="submit" className="button primary" disabled={busy}>{t(busy ? 'sending' : 'spaceInquirySave')}</button></div>
     </form>
+  </Modal>;
+}
+
+
+function SpaceRecordsDialog({space, onClose, onNotice}: {space: Space; onClose: () => void; onNotice: (k: string) => void}) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const [records, setRecords] = useState<SpaceRecord[] | null>(null);
+  const [kind, setKind] = useState<typeof RECORD_KINDS[number]>('monthly');
+  const [period, setPeriod] = useState(''), [content, setContent] = useState(''), [auth, setAuth] = useState(''), [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const load = useCallback(async () => {
+    try {setRecords((await api<{items: SpaceRecord[]}>(`/api/admin/spaces/${space.id}/records`)).items);} catch (e) {onNotice(errorKey(e));}
+  }, [space.id, onNotice]);
+  useEffect(() => {void load();}, [load]);
+  async function add(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      await api(`/api/admin/spaces/${space.id}/records`, {kind, period: period.trim(), content_summary: content.trim(),
+        authorization_summary: auth.trim(), notes: notes.trim()});
+      setPeriod(''); setContent(''); setAuth(''); setNotes(''); onNotice('spaceRecordSaved'); await load();
+    } catch (e) {setError(errorKey(e));} finally {setBusy(false);}
+  }
+  return <Modal title={`${t('spaceRecordsTitle')} · ${space.name}`} onClose={() => !busy && onClose()} wide>
+    <form className="field-grid" onSubmit={add}>
+      <label className="field-label">{t('spaceRecordKind')}<select value={kind} onChange={e => setKind(e.target.value as typeof RECORD_KINDS[number])}>{RECORD_KINDS.map(k => <option key={k} value={k}>{t(`spaceRecordKind_${k}`)}</option>)}</select></label>
+      <label className="field-label">{t('spaceRecordPeriod')}<input maxLength={60} value={period} onChange={e => setPeriod(e.target.value)} placeholder={t('spaceRecordPeriodPlaceholder')}/></label>
+      <label className="field-label">{t('spaceRecordContent')}<textarea rows={2} maxLength={2000} value={content} onChange={e => setContent(e.target.value)}/></label>
+      <label className="field-label">{t('spaceRecordAuthorization')}<textarea rows={2} maxLength={2000} value={auth} onChange={e => setAuth(e.target.value)}/></label>
+      <label className="field-label">{t('spaceRecordNotes')}<textarea rows={2} maxLength={2000} value={notes} onChange={e => setNotes(e.target.value)}/></label>
+      {error && <p className="form-error" role="alert">{t(t.has(error) ? error : 'requestError')}</p>}
+      <div className="modal-actions"><button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button><button type="submit" className="button primary" disabled={busy}>{t(busy ? 'sending' : 'spaceRecordSubmit')}</button></div>
+    </form>
+    <div className="space-record-list">
+      {!records ? <p className="list-empty">{t('loading')}</p>
+        : records.length === 0 ? <p className="list-empty">{t('spaceRecordEmpty')}</p>
+        : records.map(row => <article key={row.id} className="space-record-item">
+          <header><strong>{t(`spaceRecordKind_${row.kind}`)}</strong><span>{row.period || '—'} · {formatTime(locale, row.created_at)}</span></header>
+          {row.content_summary && <p><b>{t('spaceRecordContent')}:</b> {row.content_summary}</p>}
+          {row.authorization_summary && <p><b>{t('spaceRecordAuthorization')}:</b> {row.authorization_summary}</p>}
+          {row.notes && <p><b>{t('spaceRecordNotes')}:</b> {row.notes}</p>}
+          <small>{row.created_by_email}</small>
+        </article>)}
+    </div>
   </Modal>;
 }

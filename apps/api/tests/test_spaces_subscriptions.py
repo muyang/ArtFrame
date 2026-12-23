@@ -174,3 +174,25 @@ def test_a_space_can_be_paused_resumed_and_ended(client):
     assert client.post(f"{V1}/admin/spaces/{space['id']}/pause", json={}).status_code == 409
     assert client.post(f"{V1}/admin/spaces/{space['id']}/resume", json={}).status_code == 409
     assert client.post(f"{V1}/admin/spaces/{space['id']}/end", json={}).status_code == 409
+
+
+def test_space_service_and_commercial_records_are_kept(client, other):
+    assert client.post(f'{V1}/space-inquiries', json={**INQUIRY, 'screens': 1}).status_code == 201
+    inquiry = client.get(f'{V1}/admin/space-inquiries').json()['items'][0]
+    result = _activate(client, inquiry)
+    space = result['space']
+    assert client.get(f"{V1}/admin/spaces/{space['id']}/records").json() == {'items': []}
+    created = client.post(f"{V1}/admin/spaces/{space['id']}/records", json={
+        'kind': 'authorization', 'period': '2027-01', 'content_summary': 'January curated set',
+        'authorization_summary': 'Window and entrance screens; one month; no printed use', 'notes': 'Signed sheet filed'})
+    assert created.status_code == 201, created.text
+    record = created.json()
+    assert record['kind'] == 'authorization' and record['period'] == '2027-01'
+    assert record['content_summary'] == 'January curated set' and record['created_by_email'] == 'owner@example.com'
+    listed = client.get(f"{V1}/admin/spaces/{space['id']}/records").json()['items']
+    assert len(listed) == 1 and listed[0]['authorization_summary'].startswith('Window and entrance')
+    empty = client.post(f"{V1}/admin/spaces/{space['id']}/records", json={'kind': 'monthly'})
+    assert empty.status_code == 422 and empty.json()['detail'] == 'space_record_required'
+    assert client.post(f'{V1}/admin/spaces/missing/records', json={'notes': 'x'}).status_code == 404
+    assert other.post(f"{V1}/admin/spaces/{space['id']}/records", json={'notes': 'x'}).status_code == 403
+    assert other.get(f"{V1}/admin/spaces/{space['id']}/records").status_code == 403

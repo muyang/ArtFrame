@@ -1088,6 +1088,22 @@ def m031_ai_usage_cost(conn) -> None:
     add_column(conn, 'ai_usage', 'cost_cents', 'INTEGER')
 
 
+
+def m032_space_records(conn) -> None:
+    """Service, monthly content and commercial-authorisation records for each managed space."""
+    conn.script([f'''CREATE TABLE IF NOT EXISTS space_service_records (
+          id TEXT PRIMARY KEY,
+          space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL DEFAULT 'monthly' CHECK(kind IN ('deployment','monthly','authorization','exit','other')),
+          period TEXT NOT NULL DEFAULT '',
+          content_summary TEXT NOT NULL DEFAULT '',
+          authorization_summary TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+          created_at {F} NOT NULL)''',
+        'CREATE INDEX IF NOT EXISTS space_records_by_space ON space_service_records(space_id, created_at)'])
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -1120,6 +1136,7 @@ MIGRATIONS = [
     (29, 'preorder_review', m029_preorder_review),
     (30, 'space_lifecycle', m030_space_lifecycle),
     (31, 'ai_usage_cost', m031_ai_usage_cost),
+    (32, 'space_records', m032_space_records),
 ]
 
 

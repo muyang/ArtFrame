@@ -26,6 +26,7 @@ router = APIRouter(tags=['Spaces'])
 admin = APIRouter(tags=['Admin portal'])
 
 Status = Literal['new', 'contacted', 'qualified', 'won', 'lost']
+RecordKind = Literal['deployment', 'monthly', 'authorization', 'exit', 'other']
 STATUSES = ('new', 'contacted', 'qualified', 'won', 'lost')
 FIELDS = ('id', 'company', 'contact_name', 'email', 'phone', 'city', 'market', 'venue_type', 'screens', 'message',
           'status', 'notes', 'source', 'consent_at', 'created_at', 'updated_at')
@@ -34,6 +35,8 @@ SPACE_PLAN = {'cn': {'currency': 'CNY', 'setup_fee_cents': 169900, 'monthly_fee_
 SPACE_FIELDS = ('id', 'inquiry_id', 'name', 'contact_name', 'email', 'phone', 'city', 'market', 'workspace_id', 'status',
                 'currency', 'setup_fee_cents', 'monthly_fee_cents', 'screen_limit', 'commercial_terms', 'notes',
                 'period_start', 'period_end', 'started_at', 'paused_at', 'ended_at', 'status_note', 'created_at', 'updated_at')
+RECORD_FIELDS = ('id', 'space_id', 'kind', 'period', 'content_summary', 'authorization_summary', 'notes',
+                 'created_by', 'created_by_email', 'created_at')
 
 
 class InquiryRequest(BaseModel):
@@ -52,6 +55,14 @@ class InquiryRequest(BaseModel):
 class InquiryUpdate(BaseModel):
     status: Optional[Status] = None
     notes: Optional[str] = Field(default=None, max_length=2000)
+
+
+class SpaceRecordRequest(BaseModel):
+    kind: RecordKind = 'monthly'
+    period: str = Field(default='', max_length=60)
+    content_summary: str = Field(default='', max_length=2000)
+    authorization_summary: str = Field(default='', max_length=2000)
+    notes: str = Field(default='', max_length=2000)
 
 
 class SpaceStatusRequest(BaseModel):
@@ -126,6 +137,12 @@ def _space_orders(conn, space_id: Optional[str] = None) -> dict:
         else:
             grouped.setdefault(order['space_id'], []).append(order)
     return grouped
+
+
+def record_out(row) -> dict:
+    data = {key: row[key] for key in RECORD_FIELDS}
+    data['created_by_email'] = row['created_by_email'] if 'created_by_email' in row.keys() else ''
+    return data
 
 
 def space_out(row, orders: Optional[list] = None) -> dict:
@@ -353,6 +370,36 @@ def end_space(space_id: str, req: SpaceStatusRequest, ctx: Ctx = Depends(platfor
         row = _space(conn, space_id)
         orders = _space_orders(conn, space_id).get(space_id, [])
         return space_out(row, orders)
+
+
+@admin.get('/spaces/{space_id}/records')
+def list_space_records(space_id: str, ctx: Ctx = Depends(platform_admin)):
+    with core.db() as conn:
+        _space(conn, space_id)
+        rows = conn.execute("""SELECT r.*, u.email AS created_by_email FROM space_service_records r
+                               LEFT JOIN users u ON u.id=r.created_by WHERE r.space_id=?
+                               ORDER BY r.created_at DESC""", (space_id,)).fetchall()
+    return {'items': [record_out(row) for row in rows]}
+
+
+@admin.post('/spaces/{space_id}/records', status_code=201)
+def add_space_record(space_id: str, req: SpaceRecordRequest, ctx: Ctx = Depends(platform_admin)):
+    """Add a deployment, monthly-content, commercial-authorisation, exit or other service record."""
+    if not (req.period.strip() or req.content_summary.strip() or req.authorization_summary.strip() or req.notes.strip()):
+        raise HTTPException(422, 'space_record_required')
+    now = time.time()
+    with core.db() as conn:
+        _space(conn, space_id)
+        record_id = 'ssr_' + secrets.token_hex(10)
+        conn.execute("""INSERT INTO space_service_records(id,space_id,kind,period,content_summary,authorization_summary,notes,
+                                                               created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)""",
+                     (record_id, space_id, req.kind, req.period.strip()[:60], req.content_summary.strip()[:2000],
+                      req.authorization_summary.strip()[:2000], req.notes.strip()[:2000], ctx.user_id, now))
+        platform_record(ctx, 'space.record_added', space_id,
+                        {'record': record_id, 'kind': req.kind, 'period': req.period.strip()[:60]}, conn=conn)
+        row = conn.execute("""SELECT r.*, u.email AS created_by_email FROM space_service_records r
+                              LEFT JOIN users u ON u.id=r.created_by WHERE r.id=?""", (record_id,)).fetchone()
+    return record_out(row)
 
 
 @admin.get('/space-inquiries.csv')

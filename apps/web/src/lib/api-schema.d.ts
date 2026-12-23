@@ -1449,6 +1449,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/spaces/{space_id}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Space Records */
+        get: operations["list_space_records_api_v1_admin_spaces__space_id__records_get"];
+        put?: never;
+        /**
+         * Add Space Record
+         * @description Add a deployment, monthly-content, commercial-authorisation, exit or other service record.
+         */
+        post: operations["add_space_record_api_v1_admin_spaces__space_id__records_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/spaces/{space_id}/resume": {
         parameters: {
             query?: never;
@@ -5988,6 +6009,35 @@ export interface components {
              */
             start: string;
         };
+        /** SpaceRecordRequest */
+        SpaceRecordRequest: {
+            /**
+             * Authorization Summary
+             * @default
+             */
+            authorization_summary: string;
+            /**
+             * Content Summary
+             * @default
+             */
+            content_summary: string;
+            /**
+             * Kind
+             * @default monthly
+             * @enum {string}
+             */
+            kind: "deployment" | "monthly" | "authorization" | "exit" | "other";
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /**
+             * Period
+             * @default
+             */
+            period: string;
+        };
         /** SpaceStatusRequest */
         SpaceStatusRequest: {
             /**
@@ -9034,6 +9084,72 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_space_records_api_v1_admin_spaces__space_id__records_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_space_record_api_v1_admin_spaces__space_id__records_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpaceRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
