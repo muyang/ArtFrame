@@ -13,12 +13,14 @@ import json
 import secrets
 import time
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
 from . import main as core
-from .auth import Ctx, platform_admin, platform_record
+from . import billing_stripe
+from .auth import Ctx, audit, platform_admin, platform_record
 
+router = APIRouter(tags=['Billing'])
 admin = APIRouter(tags=['Admin portal'])
 
 ORDER_COLUMNS = ('id', 'number', 'owner_type', 'owner_id', 'product', 'source_ref', 'description_zh', 'description_en',
@@ -36,6 +38,28 @@ def order_out(row) -> dict:
     data['created_by_email'] = row['created_by_email'] if 'created_by_email' in row.keys() else None
     data['owner_name'] = row['owner_name'] if 'owner_name' in row.keys() else ''
     return data
+
+
+def next_order_number(conn, now: float) -> str:
+    day = time.strftime('%y%m%d', time.localtime(now))
+    for _ in range(50):
+        number = f'BO{day}-{secrets.randbelow(10000):04d}'
+        if not conn.execute('SELECT 1 FROM billing_orders WHERE number=?', (number,)).fetchone():
+            return number
+    raise HTTPException(503, 'order_number_unavailable')
+
+
+def create_pending_order(conn, *, owner_type: str, owner_id: str, product: str, description_zh: str, description_en: str,
+                         amount_cents: int, currency: str, provider: str, metadata: dict, created_by: str, now: float):
+    """Create one unpaid order. source_ref is the order id until a provider supplies its own id."""
+    order_id = 'bo_' + secrets.token_hex(10)
+    number = next_order_number(conn, now)
+    conn.execute('''INSERT INTO billing_orders(id,number,owner_type,owner_id,product,source_ref,description_zh,description_en,
+                                                    amount_cents,currency,status,provider,metadata,created_by,created_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                 (order_id, number, owner_type, owner_id, product, order_id, description_zh, description_en, amount_cents,
+                  currency, 'pending', provider, json.dumps(metadata, ensure_ascii=False), created_by, now))
+    return conn.execute(ORDER_SQL + ' WHERE o.id=?', (order_id,)).fetchone()
 
 
 def record_membership_renewal(conn, renewal, reference: str, actor_user_id, now: float) -> str:
@@ -60,6 +84,74 @@ def record_membership_renewal(conn, renewal, reference: str, actor_user_id, now:
                  ('bt_' + secrets.token_hex(10), order_id, 'payment', renewal['price_cents'], 'CNY', 'manual', reference,
                   'succeeded', '', actor_user_id, paid_at))
     return order_id
+
+
+@router.post('/billing/stripe/webhook')
+async def stripe_webhook(request: Request):
+    """Stripe calls this after a Checkout Session is paid, expires, or pays asynchronously."""
+    payload = await request.body()
+    try:
+        billing_stripe.verify_webhook(payload, request.headers.get('stripe-signature', ''), now=time.time())
+    except billing_stripe.StripeError as error:
+        raise HTTPException(503 if error.code == 'billing_not_configured' else 400, error.code)
+    try:
+        event = json.loads(payload)
+    except ValueError:
+        raise HTTPException(400, 'invalid_event')
+    kind = event.get('type') or ''
+    session = (event.get('data') or {}).get('object') or {}
+    if kind == 'checkout.session.expired':
+        order_id = (session.get('metadata') or {}).get('order_id') or session.get('client_reference_id')
+        if order_id:
+            with core.db() as conn:
+                conn.execute("UPDATE billing_orders SET status='cancelled', cancelled_at=? WHERE id=? AND status='pending'",
+                             (time.time(), order_id))
+        return {'received': True}
+    if kind not in ('checkout.session.completed', 'checkout.session.async_payment_succeeded'):
+        return {'received': True}
+    if session.get('payment_status') != 'paid':
+        return {'received': True}
+    order_id = (session.get('metadata') or {}).get('order_id') or session.get('client_reference_id')
+    session_id = session.get('id') or ''
+    if not order_id or not session_id:
+        raise HTTPException(400, 'order_reference_missing')
+    now = time.time()
+    with core.db() as conn:
+        conn.begin_immediate()
+        order = conn.execute('SELECT * FROM billing_orders WHERE id=?', (order_id,)).fetchone()
+        if not order:
+            raise HTTPException(404, 'order_not_found')
+        if order['status'] == 'paid':
+            return {'received': True}
+        if order['status'] == 'refunded':
+            raise HTTPException(409, 'order_already_refunded')
+        if order['provider'] != 'stripe' or order['product'] != 'membership':
+            raise HTTPException(409, 'order_not_payable')
+        if order['checkout_session'] and order['checkout_session'] != session_id:
+            raise HTTPException(409, 'checkout_session_mismatch')
+        if order['amount_cents'] != int(session.get('amount_total') or 0) or order['currency'].lower() != str(session.get('currency') or '').lower():
+            raise HTTPException(409, 'billing_amount_mismatch')
+        if order['owner_type'] != 'workspace':
+            raise HTTPException(409, 'order_not_payable')
+        try:
+            metadata = json.loads(order['metadata'] or '{}')
+            days = int(metadata.get('days') or 0)
+        except (TypeError, ValueError):
+            days = 0
+        if days <= 0:
+            raise HTTPException(409, 'order_not_payable')
+        from . import membership
+        membership.extend(conn, order['owner_id'], 'renewal', days, reference=order['number'], note='Stripe Checkout',
+                          actor=order['created_by'], now=now)
+        conn.execute("UPDATE billing_orders SET status='paid', provider='stripe', provider_ref=?, paid_at=?, checkout_url='' WHERE id=?",
+                     (session_id, now, order_id))
+        conn.execute('''INSERT INTO billing_transactions(id,order_id,kind,amount_cents,currency,provider,provider_ref,status,note,created_by,created_at)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?)''',
+                     ('bt_' + secrets.token_hex(10), order_id, 'payment', order['amount_cents'], order['currency'], 'stripe',
+                      session_id, 'succeeded', '', order['created_by'], now))
+        audit(conn, order['owner_id'], None, 'billing.membership_paid', order['number'],
+              {'order': order_id, 'session': session_id, 'days': days, 'amount_cents': order['amount_cents']})
+    return {'received': True}
 
 
 @admin.get('/billing/orders')

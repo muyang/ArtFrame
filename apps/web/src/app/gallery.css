@@ -212,6 +212,7 @@ textarea { font: inherit; color: var(--ink); }
 .mb-pending p { font-size: 13px; line-height: 1.7; margin-top: 4px; }
 .mb-pending .button { flex-shrink: 0; }
 .mb-pay-note { white-space: pre-line; background: #fff; border: 1px dashed #e3cfa5; border-radius: 12px; padding: 10px 14px; margin-top: 10px !important; color: var(--ink); font-size: 13px; line-height: 1.7; }
+.mb-pay-hint { margin: 0; padding: 10px 14px; border-radius: 12px; background: #eff5ee; color: #435f53; font-size: 13px; line-height: 1.7; }
 .mb-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
 .mb-plan { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 28px; display: grid; gap: 10px; align-content: start; }
 .mb-plan h3 { font-family: var(--serif); font-size: 21px; font-weight: 500; }

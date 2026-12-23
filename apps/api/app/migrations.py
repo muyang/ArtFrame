@@ -874,6 +874,13 @@ def m021_billing_ledger(conn) -> None:
                       renewal['payment_reference'], 'succeeded', '', actor, paid_at))
 
 
+
+def m022_stripe_checkout(conn) -> None:
+    """Stripe Checkout references on a billing order, so a webhook can match one session to one order."""
+    add_column(conn, 'billing_orders', 'checkout_session', "TEXT NOT NULL DEFAULT ''")
+    add_column(conn, 'billing_orders', 'checkout_url', "TEXT NOT NULL DEFAULT ''")
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -896,6 +903,7 @@ MIGRATIONS = [
     (19, 'miowl_brand', m019_miowl_brand),
     (20, 'pilot_invites', m020_pilot_invites),
     (21, 'billing_ledger', m021_billing_ledger),
+    (22, 'stripe_checkout', m022_stripe_checkout),
 ]
 
 

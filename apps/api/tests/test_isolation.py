@@ -43,6 +43,7 @@ PUBLIC = {
     ('GET', '/website'), ('GET', '/website/assets/{file}'),
     ('GET', '/membership/plans'), ('GET', '/seo'), ('POST', '/track/visit'), ('GET', '/categories'),
     ('POST', '/commerce/sandbox/webhook'),                                                   # signed with the sandbox secret
+    ('POST', '/billing/stripe/webhook'),                                                     # verified Stripe signature
     ('GET', '/health'), ('GET', '/ready'),
 }
 # Everything served outside /api: media that checks the caller itself (a session or a frame's token), the frames'

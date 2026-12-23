@@ -6,7 +6,7 @@
  */
 import {useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
-import {BadgeCheck, CalendarClock, Check, Clock3, Frame, Hourglass, Sparkles, X} from 'lucide-react';
+import {BadgeCheck, CalendarClock, Check, Clock3, CreditCard, Frame, Hourglass, Sparkles, X} from 'lucide-react';
 import {api, errorKey, formatMoney, MembershipState, MembershipSummary} from '@/lib/api';
 import Modal from '../modal';
 import {formatDay, Section} from '../shell/gallery';
@@ -16,8 +16,10 @@ export type Renewal = {id: string; number: string; plan_id: string; plan_name_zh
   status: 'pending' | 'confirmed' | 'cancelled' | 'rejected'; note: string; admin_note: string; payment_reference: string; created_at: number;
   decided_at: number | null; period_start: number | null; period_end: number | null};
 export type MemberEvent = {id: string; kind: 'activation' | 'renewal' | 'adjustment'; days: number; until_before: number | null; until_after: number; reference: string; created_at: number};
+export type MembershipOrder = {id: string; number: string; description_zh: string; description_en: string; amount_cents: number; currency: string;
+  status: 'pending' | 'paid' | 'cancelled' | 'refunded'; provider: string; checkout_url: string; created_at: number; paid_at: number | null};
 export type MembershipDetail = MembershipSummary & {home: string; frames: number; included_days: number; grace_days: number; plans: Plan[];
-  renewals: Renewal[]; events: MemberEvent[]; payment_note: {zh: string; en: string}; can_renew: boolean};
+  renewals: Renewal[]; events: MemberEvent[]; orders: MembershipOrder[]; payment_note: {zh: string; en: string}; can_renew: boolean; online_payment: boolean};
 
 const SEAL: Record<MembershipState, typeof BadgeCheck> = {active: BadgeCheck, expiring: Hourglass, grace: Clock3, expired: Clock3, none: Frame};
 
@@ -103,6 +105,17 @@ export function MembershipView({detail, onChanged, onNotice}: {detail: Membershi
       </article>)}</div>
     </Section>}
 
+    {detail.orders.length > 0 && <Section eyebrow={t('mbPaymentsEyebrow')} title={t('mbPaymentsTitle')} body={t('mbPaymentsBody')}>
+      <div className="table-wrap"><table className="g-table">
+        <thead><tr><th>{t('billingWhen')}</th><th>{t('billingDescription')}</th><th>{t('billingAmount')}</th><th>{t('billingStatus')}</th><th/></tr></thead>
+        <tbody>{detail.orders.map(o => <tr key={o.id}>
+          <td>{formatDay(locale, o.created_at)}</td><td>{pick(o.description_zh, o.description_en)}</td><td>{formatMoney(locale, o.amount_cents)}</td>
+          <td><span className={`tag tag-${o.status === 'paid' ? 'approved' : o.status === 'pending' ? 'pending' : o.status === 'refunded' ? 'bad' : 'muted'}`}>{t(`billingStatus_${o.status}`)}</span></td>
+          <td>{o.status === 'pending' && o.checkout_url ? <a className="button small" href={o.checkout_url}>{t('mbContinuePayment')}</a> : null}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </Section>}
+
     <Section eyebrow={t('mbHistoryEyebrow')} title={t('mbHistoryTitle')} body={t('mbHistoryBody')}>
       {detail.events.length === 0 && detail.renewals.length === 0 ? <div className="empty"><p>{t('mbHistoryNone')}</p></div> : <ol className="mb-timeline">
         {detail.events.map(e => <li key={e.id}><time>{formatDay(locale, e.created_at)}</time>
@@ -119,12 +132,12 @@ export function MembershipView({detail, onChanged, onNotice}: {detail: Membershi
       </table></div></>}
     </Section>
 
-    {choice && <RenewDialog plan={choice} note={pick(detail.payment_note.zh, detail.payment_note.en)} onClose={() => setChoice(null)}
+    {choice && <RenewDialog plan={choice} note={pick(detail.payment_note.zh, detail.payment_note.en)} online={detail.online_payment} onClose={() => setChoice(null)}
       onDone={async () => {setChoice(null); onNotice('mbRequested'); await onChanged();}}/>}
   </>;
 }
 
-function RenewDialog({plan, note, onClose, onDone}: {plan: Plan; note: string; onClose: () => void; onDone: () => Promise<void>}) {
+function RenewDialog({plan, note, online, onClose, onDone}: {plan: Plan; note: string; online: boolean; onClose: () => void; onDone: () => Promise<void>}) {
   const t = useTranslations();
   const locale = useLocale();
   const [message, setMessage] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -133,9 +146,17 @@ function RenewDialog({plan, note, onClose, onDone}: {plan: Plan; note: string; o
     try {await api('/api/membership/renewals', {plan_id: plan.id, note: message.trim()}); await onDone();}
     catch (e) {setError(errorKey(e));} finally {setBusy(false);}
   }
+  async function payOnline() {
+    setBusy(true); setError('');
+    try {
+      const result = await api<{url: string}>('/api/membership/checkout', {plan_id: plan.id, locale: locale === 'zh' ? 'zh' : 'en'});
+      window.location.assign(result.url);
+    } catch (e) {setError(errorKey(e)); setBusy(false);}
+  }
   return <Modal title={t('mbRenewTitle')} onClose={onClose}>
     <form className="mb-renew" onSubmit={submit}>
       <div className="mb-renew-plan"><strong>{locale === 'zh' ? plan.name_zh : plan.name_en}</strong><span>{formatMoney(locale, plan.price_cents)} · {t('mbPlanDays', {days: plan.days})}</span></div>
+      {online && <p className="mb-pay-hint">{t('mbPayOnlineHint')}</p>}
       <ol className="mb-steps">
         <li><span>1</span>{t('mbStep1')}</li>
         <li><span>2</span><div>{t('mbStep2')}{note && <p className="mb-pay-note">{note}</p>}</div></li>
@@ -144,7 +165,8 @@ function RenewDialog({plan, note, onClose, onDone}: {plan: Plan; note: string; o
       <label className="field-label">{t('mbNote')}<textarea rows={2} maxLength={500} value={message} onChange={e => setMessage(e.target.value)} placeholder={t('mbNotePlaceholder')}/></label>
       {error && <p className="form-error" role="alert">{t(t.has(error) ? error : 'requestError')}</p>}
       <div className="modal-actions"><button type="button" className="button" onClick={onClose}><X size={16}/>{t('cancel')}</button>
-        <button className="button primary" disabled={busy}><Check size={16}/>{t(busy ? 'sending' : 'mbSend')}</button></div>
+        <button type="submit" className={`button${online ? '' : ' primary'}`} disabled={busy}><Check size={16}/>{t(busy ? 'sending' : online ? 'mbSendOffline' : 'mbSend')}</button>
+        {online && <button type="button" className="button primary" disabled={busy} onClick={() => void payOnline()}><CreditCard size={16}/>{t('mbPayOnline')}</button>}</div>
     </form>
   </Modal>;
 }

@@ -1,7 +1,7 @@
 # Miowl 平台升级：统一收款账本（当前实现）
 
 日期：2026-12-23  
-状态：G0/G1 部分实现；尚未接入 Stripe，尚未启用在线支付。
+状态：G0/G1 部分实现；Stripe Checkout 代码已接入但生产尚未配置密钥，退款尚未实现。
 
 ## 已实现
 
@@ -12,18 +12,21 @@
 - 后台“商店与销售 › 收款与账单”：查看已收款订单、累计实收、支付方式、来源引用，导出 CSV。
 - 试点数据中的“已确认付款家庭/金额”改为从 `billing_orders` 读取，不再直接读 `member_renewals`。
 
-## 当前不是
+## Stripe Checkout（代码已接入，未配置即关闭）
 
-- 不是在先支付。会员续费仍通过现有 `member_renewals` 线下确认流程成交，确认后才进入账本。
-- 没有退款接口，也没有 Stripe webhook；`status` 与 `billing_transactions.kind` 已为退款预留。
-- 没有空间和创作者 AI 的购买流程；`product` 字段为它们预留。
+- 配置两个环境变量后才启用：`ARTFRAME_STRIPE_SECRET_KEY`、`ARTFRAME_STRIPE_WEBHOOK_SECRET`。可选 `ARTFRAME_BILLING_RETURN_URL`；未设置时使用 `ARTFRAME_WEB_ORIGINS` 第一项。
+- Webhook 地址：`POST /api/v1/billing/stripe/webhook`。Stripe 控制台添加 `checkout.session.completed`、`checkout.session.async_payment_succeeded` 和 `checkout.session.expired`。签名验证失败返回 400；未配置返回 503。
+- 会员页选择套餐时，若已配置则显示“在线支付”（Stripe Checkout），同时保留“线下转账申请”。在线支付入口是 `POST /api/v1/membership/checkout`。
+- 创建结账时先写 `pending` 订单，再创建 Stripe Checkout Session；Webhook 验证会话、金额和币种后，才把订单改为 `paid`、写入 payment 流水并延长会员。浏览器返回成功页不会直接授予天数。
+- 重复 Webhook 幂等；过期会话把仍为 pending 的订单改为 `cancelled`。会员页“支付记录”显示 pending / paid，可继续未完成的结账。
+- 当前没有退款接口、Stripe 客户门户、税务或自动续费；也没有空间和创作者 AI 的购买流程。`status` 与 `billing_transactions.kind` 已为退款预留。
 
 ## 下一步（等待外部输入）
 
-1. 配置 Stripe 商户与 webhook secret 后，新增在线 Checkout；成功回调后调用和线下确认相同的会员延长期逻辑，并写同一账本。
-2. 下决心退款：调用 Stripe 退款/线下退款，写 `kind=refund` 流水，并决定会员天数是否冲回。
+1. 把 Stripe 测试/生产密钥和 webhook secret 配到服务器，完成一笔测试支付和一次真实小额支付。
+2. 实现退款和会员天数冲回规则，写入 `kind=refund` 流水。
 3. 为空间订阅和创作者 AI 套餐增加订单来源与权益授予。
-4. 在管理员财务页增加按产品、状态和日期的筛选与对账导出。
+4. 在管理员财务页增加按产品、状态和日期的筛选、对账与收据邮件。
 
 ## 数据口径
 

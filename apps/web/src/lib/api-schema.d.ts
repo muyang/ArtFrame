@@ -2297,6 +2297,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/stripe/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stripe Webhook
+         * @description Stripe calls this after a Checkout Session is paid, expires, or pays asynchronously.
+         */
+        post: operations["stripe_webhook_api_v1_billing_stripe_webhook_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories": {
         parameters: {
             query?: never;
@@ -2904,6 +2924,29 @@ export interface paths {
         get: operations["my_membership_api_v1_membership_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/membership/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Begin Checkout
+         * @description Start a one-time Stripe Checkout for a membership plan.
+         *
+         *     The order is written to the unified ledger before the provider is called. Stripe's webhook is the only place
+         *     that extends the membership; the browser returning from Checkout never grants days on its own.
+         */
+        post: operations["begin_checkout_api_v1_membership_checkout_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4197,6 +4240,16 @@ export interface components {
             name_en: string;
             /** Name Zh */
             name_zh: string;
+        };
+        /** CheckoutRequest */
+        CheckoutRequest: {
+            /**
+             * Locale
+             * @default zh
+             */
+            locale: string;
+            /** Plan Id */
+            plan_id: string;
         };
         /** CodeCheck */
         CodeCheck: {
@@ -9866,6 +9919,26 @@ export interface operations {
             };
         };
     };
+    stripe_webhook_api_v1_billing_stripe_webhook_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     categories_api_v1_categories_get: {
         parameters: {
             query?: never;
@@ -10945,6 +11018,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    begin_checkout_api_v1_membership_checkout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -2828,5 +2828,15 @@
   "billingStatus_refunded": "Refunded",
   "billingProvider_manual": "Offline confirmation",
   "billingProvider_stripe": "Stripe",
-  "billingOrderTotal": "orders"
+  "billingOrderTotal": "orders",
+  "mbPayOnline": "Pay online",
+  "mbPayOnlineHint": "Click Pay online to pay securely with Stripe and extend membership on confirmation; for a bank transfer, follow the steps below and submit the request.",
+  "mbSendOffline": "Request bank transfer",
+  "billing_not_configured": "Online payment is not configured yet. Please use bank transfer.",
+  "billing_unavailable": "Online payment is temporarily unavailable. Try again or use bank transfer.",
+  "billing_provider_rejected": "The payment provider could not start this checkout. Please try again.",
+  "mbPaymentsEyebrow": "Payments",
+  "mbPaymentsTitle": "Payment history",
+  "mbPaymentsBody": "Confirmed membership payments and unfinished online checkouts.",
+  "mbContinuePayment": "Continue payment"
 }

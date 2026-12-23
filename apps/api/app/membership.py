@@ -1,9 +1,9 @@
 """Membership of a home (a workspace).
 
 A home becomes a member by itself when its first hardware frame is activated: every new frame includes a period of
-membership (365 days unless changed in Website admin > Settings). After that it is renewed with a plan. Nothing is charged
-online: the member sends a renewal request, pays offline, and an administrator confirms the payment. Administrators can
-also add or remove days by hand; every change is kept in the home's membership history.
+membership (365 days unless changed in Website admin > Settings). After that it is renewed with a plan. Members may pay by
+Stripe Checkout when the deployment has Stripe keys, or send an offline renewal request that an administrator confirms.
+Administrators can also add or remove days by hand; every change is kept in the home's membership history.
 
 What membership is for: the works of artists and the platform (the catalogue beyond the built-in samples) and the curated
 collections a frame can follow. Without it a home keeps everything that is its own - its frames, uploads, playlists, walls,
@@ -126,6 +126,11 @@ class RenewalRequest(BaseModel):
     note: str = Field(default='', max_length=500)
 
 
+class CheckoutRequest(BaseModel):
+    plan_id: str = Field(min_length=1, max_length=64)
+    locale: str = Field(default='zh', max_length=5)
+
+
 def plan_out(row) -> dict:
     return {**dict(row), 'active': bool(row['active'])}
 
@@ -163,13 +168,18 @@ def my_membership(ctx: Ctx = Depends(viewer)):
                               (ctx.workspace_id, core.BROWSER_MODEL)).fetchone()[0]
         renewals = [renewal_out(r) for r in conn.execute(
             'SELECT * FROM member_renewals WHERE workspace_id=? ORDER BY created_at DESC LIMIT 20', (ctx.workspace_id,))]
+        orders = [dict(r) for r in conn.execute(
+            '''SELECT id, number, description_zh, description_en, amount_cents, currency, status, provider, checkout_url,
+                      created_at, paid_at
+               FROM billing_orders WHERE owner_type='workspace' AND owner_id=? AND product='membership'
+               ORDER BY created_at DESC LIMIT 20''', (ctx.workspace_id,))]
         events = [dict(r) for r in conn.execute(
             '''SELECT id, kind, days, until_before, until_after, reference, created_at FROM member_events
                WHERE workspace_id=? ORDER BY created_at DESC LIMIT ?''', (ctx.workspace_id, EVENT_LIMIT))]
         return {**summary(conn, ctx.workspace_id), 'home': home['name'], 'frames': frames, 'currency': 'CNY',
                 'included_days': config.settings.membership_days, 'grace_days': config.settings.membership_grace_days,
-                'plans': active_plans(conn), 'renewals': renewals, 'events': events, 'payment_note': payment_note(),
-                'can_renew': ctx.at_least('admin')}
+                'plans': active_plans(conn), 'renewals': renewals, 'events': events, 'orders': orders, 'payment_note': payment_note(),
+                'can_renew': ctx.at_least('admin'), 'online_payment': _online_payment()}
 
 
 def renewal_number(conn, now: float) -> str:
@@ -199,6 +209,52 @@ def request_renewal(req: RenewalRequest, ctx: Ctx = Depends(auth.admin)):
                       plan['price_cents'], req.note.strip(), now))
         auth.record(ctx, 'membership.renewal_requested', number, {'plan': plan['id'], 'days': plan['days'], 'price_cents': plan['price_cents']}, conn=conn)
         return renewal_out(conn.execute('SELECT * FROM member_renewals WHERE id=?', (renewal_id,)).fetchone())
+
+
+def _online_payment() -> bool:
+    """Whether the owner can choose Stripe Checkout for a plan on this deployment."""
+    from . import billing_stripe
+    return billing_stripe.available()
+
+
+@router.post('/membership/checkout')
+def begin_checkout(req: CheckoutRequest, ctx: Ctx = Depends(auth.admin)):
+    """Start a one-time Stripe Checkout for a membership plan.
+
+    The order is written to the unified ledger before the provider is called. Stripe's webhook is the only place
+    that extends the membership; the browser returning from Checkout never grants days on its own.
+    """
+    limiter.hit('membership-checkout:' + ctx.workspace_id, 20, 3600)
+    from . import billing, billing_stripe
+    if not billing_stripe.available():
+        raise HTTPException(503, 'billing_not_configured')
+    locale = req.locale if req.locale in ('zh', 'en') else 'zh'
+    now = time.time()
+    with core.db() as conn:
+        conn.begin_immediate()
+        plan = conn.execute('SELECT * FROM member_plans WHERE id=? AND active=1', (req.plan_id,)).fetchone()
+        if not plan:
+            raise HTTPException(404, 'plan_not_found')
+        if conn.execute("SELECT 1 FROM member_renewals WHERE workspace_id=? AND status='pending'", (ctx.workspace_id,)).fetchone():
+            raise HTTPException(409, 'renewal_pending')
+        order = billing.create_pending_order(conn, owner_type='workspace', owner_id=ctx.workspace_id, product='membership',
+                                             description_zh=plan['name_zh'], description_en=plan['name_en'],
+                                             amount_cents=plan['price_cents'], currency='CNY', provider='stripe',
+                                             metadata={'plan_id': plan['id'], 'days': plan['days']}, created_by=ctx.user_id,
+                                             now=now)
+        auth.record(ctx, 'membership.checkout_started', order['id'],
+                    {'plan': plan['id'], 'days': plan['days'], 'price_cents': plan['price_cents']}, conn=conn)
+    try:
+        session = billing_stripe.create_checkout(order, plan, locale, ctx.email)
+    except billing_stripe.StripeError as error:
+        with core.db() as conn:
+            conn.execute("UPDATE billing_orders SET status='cancelled', cancelled_at=? WHERE id=? AND status='pending'",
+                         (time.time(), order['id']))
+        raise HTTPException(503, error.code)
+    with core.db() as conn:
+        conn.execute("UPDATE billing_orders SET checkout_session=?, checkout_url=? WHERE id=? AND status='pending'",
+                     (session['id'], session['url'], order['id']))
+    return {'order_id': order['id'], 'number': order['number'], 'url': session['url']}
 
 
 @router.post('/membership/renewals/{renewal_id}/cancel')

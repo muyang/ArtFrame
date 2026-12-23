@@ -2828,5 +2828,15 @@
   "billingStatus_refunded": "已退款",
   "billingProvider_manual": "线下确认",
   "billingProvider_stripe": "Stripe",
-  "billingOrderTotal": "笔订单"
+  "billingOrderTotal": "笔订单",
+  "mbPayOnline": "在线支付",
+  "mbPayOnlineHint": "点击“在线支付”由 Stripe 安全处理，确认后会员自动延长；若要线下转账，请按下面的步骤提交申请。",
+  "mbSendOffline": "线下转账申请",
+  "billing_not_configured": "在线支付尚未配置，请使用线下转账。",
+  "billing_unavailable": "在线支付暂时不可用，请稍后再试或选择线下转账。",
+  "billing_provider_rejected": "支付服务暂时拒绝了请求，请稍后再试。",
+  "mbPaymentsEyebrow": "付款",
+  "mbPaymentsTitle": "支付记录",
+  "mbPaymentsBody": "已确认的会员付款，以及尚未完成的在线结账。",
+  "mbContinuePayment": "继续支付"
 }

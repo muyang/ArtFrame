@@ -49,6 +49,10 @@ services:
       # AI services are set in Website admin > AI services; these are only the fallback when nothing is saved there.
       ARTFRAME_OPENAI_API_KEY: ${ARTFRAME_OPENAI_API_KEY:-}
       ARTFRAME_VIDEO_API_KEY: ${ARTFRAME_VIDEO_API_KEY:-}
+      # Stripe Checkout is enabled only when both values are set. No defaults: empty means off.
+      ARTFRAME_STRIPE_SECRET_KEY: ${ARTFRAME_STRIPE_SECRET_KEY:-}
+      ARTFRAME_STRIPE_WEBHOOK_SECRET: ${ARTFRAME_STRIPE_WEBHOOK_SECRET:-}
+      ARTFRAME_BILLING_RETURN_URL: ${ARTFRAME_BILLING_RETURN_URL:-}
       ARTFRAME_MEDIA: /data/media
     volumes:
       - media:/data

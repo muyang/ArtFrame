@@ -1117,6 +1117,7 @@ def mount(prefix: str, legacy: bool) -> None:
         app.include_router(membership.admin, prefix=prefix + '/admin', **console)
         app.include_router(pilot.router, prefix=prefix)
         app.include_router(pilot.admin, prefix=prefix + '/admin', **console)
+        app.include_router(billing.router, prefix=prefix)
         app.include_router(billing.admin, prefix=prefix + '/admin', **console)
         app.include_router(frame_settings.router, prefix=prefix)
         app.include_router(curation.router, prefix=prefix)

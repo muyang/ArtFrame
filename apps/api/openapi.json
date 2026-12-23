@@ -802,6 +802,27 @@
         "title": "CategoryRequest",
         "type": "object"
       },
+      "CheckoutRequest": {
+        "properties": {
+          "locale": {
+            "default": "zh",
+            "maxLength": 5,
+            "title": "Locale",
+            "type": "string"
+          },
+          "plan_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "title": "CheckoutRequest",
+        "type": "object"
+      },
       "CodeCheck": {
         "properties": {
           "pair_code": {
@@ -10161,6 +10182,26 @@
         ]
       }
     },
+    "/api/v1/billing/stripe/webhook": {
+      "post": {
+        "description": "Stripe calls this after a Checkout Session is paid, expires, or pays asynchronously.",
+        "operationId": "stripe_webhook_api_v1_billing_stripe_webhook_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stripe Webhook",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
     "/api/v1/categories": {
       "get": {
         "description": "Public: the categories with their names, in order. `active: false` ones are kept only to name existing works.",
@@ -11509,6 +11550,46 @@
           }
         },
         "summary": "My Membership",
+        "tags": [
+          "Membership"
+        ]
+      }
+    },
+    "/api/v1/membership/checkout": {
+      "post": {
+        "description": "Start a one-time Stripe Checkout for a membership plan.\n\nThe order is written to the unified ledger before the provider is called. Stripe's webhook is the only place\nthat extends the membership; the browser returning from Checkout never grants days on its own.",
+        "operationId": "begin_checkout_api_v1_membership_checkout_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Begin Checkout",
         "tags": [
           "Membership"
         ]
