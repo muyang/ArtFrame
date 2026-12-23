@@ -170,7 +170,10 @@ export function FeedbackInbox({onNotice, onChanged}: {onNotice: (k: string) => v
 
 type Setting<T> = {value: T; default: T; overridden: boolean};
 type SiteSettings = {open_signup: Setting<boolean>; artist_signup: Setting<boolean>; support_email: Setting<string>; royalty_cents_per_hour: Setting<number>; membership_included_days: Setting<number>; membership_grace_days: Setting<number>; withdrawal_notice_days: Setting<number>; edition_artist_share_percent: Setting<number>; fx_rates: Setting<Record<string, number>>; ai_generated_policy: Setting<'allowed' | 'no_editions' | 'refused'>;
-  membership_payment_note_zh: Setting<string>; membership_payment_note_en: Setting<string>; environment: string};
+  membership_payment_note_zh: Setting<string>; membership_payment_note_en: Setting<string>; environment: string;
+  legal_name: Setting<string>; legal_name_en: Setting<string>; registered_address: Setting<string>; registered_address_en: Setting<string>;
+  contact_email: Setting<string>; complaint_email: Setting<string>; tax_id: Setting<string>; invoice_note_zh: Setting<string>; invoice_note_en: Setting<string>};
+const LEGAL_KEYS = ['legal_name', 'legal_name_en', 'registered_address', 'registered_address_en', 'contact_email', 'complaint_email', 'tax_id', 'invoice_note_zh', 'invoice_note_en'] as const;
 
 const LIMITS = {membership_included_days: 3650, membership_grace_days: 90, withdrawal_notice_days: 365, edition_artist_share_percent: 100};
 /** Reference rates as lines of "USD 0.14": how much of the currency one yuan is. */
@@ -193,11 +196,14 @@ export function SettingsPanel({onNotice}: {onNotice: (k: string) => void}) {
   const [numbers, setNumbers] = useState({membership_included_days: '', membership_grace_days: '', withdrawal_notice_days: '', edition_artist_share_percent: ''});
   const [fx, setFx] = useState('');
   const [payZh, setPayZh] = useState(''), [payEn, setPayEn] = useState('');
+  const [legal, setLegal] = useState<Record<typeof LEGAL_KEYS[number], string>>({legal_name: '', legal_name_en: '', registered_address: '', registered_address_en: '', contact_email: '', complaint_email: '', tax_id: '', invoice_note_zh: '', invoice_note_en: ''});
   const apply = useCallback((s: SiteSettings) => {setSettings(s); setEmail(s.support_email.value); setRate((s.royalty_cents_per_hour.value / 100).toFixed(2));
     setNumbers({membership_included_days: String(s.membership_included_days.value), membership_grace_days: String(s.membership_grace_days.value),
       withdrawal_notice_days: String(s.withdrawal_notice_days.value), edition_artist_share_percent: String(s.edition_artist_share_percent.value)});
     setFx(fxText(s.fx_rates.value));
-    setPayZh(s.membership_payment_note_zh.value); setPayEn(s.membership_payment_note_en.value);}, []);
+    setPayZh(s.membership_payment_note_zh.value); setPayEn(s.membership_payment_note_en.value);
+    setLegal({legal_name: s.legal_name.value, legal_name_en: s.legal_name_en.value, registered_address: s.registered_address.value, registered_address_en: s.registered_address_en.value,
+      contact_email: s.contact_email.value, complaint_email: s.complaint_email.value, tax_id: s.tax_id.value, invoice_note_zh: s.invoice_note_zh.value, invoice_note_en: s.invoice_note_en.value});}, []);
   useEffect(() => {api<SiteSettings>('/api/admin/settings').then(apply).catch(e => onNotice(errorKey(e)));}, [apply, onNotice]);
   async function run(action: () => Promise<SiteSettings>) {
     setBusy(true);
@@ -264,6 +270,17 @@ export function SettingsPanel({onNotice}: {onNotice: (k: string) => void}) {
         <label className="field-label">English<textarea rows={3} maxLength={1000} value={payEn} onChange={e => setPayEn(e.target.value)}/></label>
       </div>
       <button className="button" disabled={busy || (payZh === settings.membership_payment_note_zh.value && payEn === settings.membership_payment_note_en.value)}><Save size={15}/>{t('save')}</button>
+    </form>
+    <form className="setting-row setting-stack" onSubmit={e => {e.preventDefault(); void run(() => api('/api/admin/settings', legal, 'PUT'));}}>
+      <div><strong>{t('adminSetting_legal_profile')}</strong><p className="help-text">{t('adminSettingHint_legal_profile')}</p></div>
+      <div className="form-grid legal-form">
+        {LEGAL_KEYS.map(key => <label className="field-label" key={key}>{t(`adminSetting_${key}`)}
+          {key === 'registered_address' || key === 'registered_address_en' || key === 'invoice_note_zh' || key === 'invoice_note_en'
+            ? <textarea rows={2} maxLength={key === 'registered_address' || key === 'registered_address_en' ? 500 : 1000} value={legal[key]} onChange={e => setLegal(old => ({...old, [key]: e.target.value}))}/>
+            : <input maxLength={key === 'legal_name' || key === 'legal_name_en' ? 200 : key === 'tax_id' ? 100 : 254} type={key === 'contact_email' || key === 'complaint_email' ? 'email' : 'text'} value={legal[key]} onChange={e => setLegal(old => ({...old, [key]: e.target.value}))}/>}
+        </label>)}
+      </div>
+      <button className="button" disabled={busy || LEGAL_KEYS.every(key => legal[key] === settings[key].value)}><Save size={15}/>{t('save')}</button>
     </form>
   </section>;
 }

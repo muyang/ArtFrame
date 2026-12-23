@@ -507,6 +507,8 @@ def auth_status(request: Request):
                          # The simulated frame is a development tool: a deployed site pairs real frames only.
                          'local_player': not config.settings.production},
             'support_email': config.stored('support_email') or '', 'test_accounts': testers,
+            'legal': config.settings.legal_profile,
+            'pricing': {'space': config.settings.space_pricing, 'north_america': config.settings.north_america_pricing},
             'countries': regions.COUNTRIES, 'currencies': regions.CURRENCY, 'fx_rates': config.settings.fx_rates}
 
 

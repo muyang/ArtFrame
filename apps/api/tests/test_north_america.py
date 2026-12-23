@@ -43,3 +43,21 @@ def test_na_waitlist_is_an_upsert_and_validates_consent(client):
     other = TestClient(main.app)
     assert other.post(f'{V1}/north-america/interest', json={**BODY, 'email': 'other@example.com'}).status_code == 201
     assert client.get(f'{V1}/admin/north-america/interests').json()['counts']['total'] == 2
+
+
+def test_na_prices_are_admin_configurable_and_existing_entries_keep_their_price(client):
+    from test_portals import V1 as API
+    anon = TestClient(main.app)
+    assert anon.post(f'{API}/north-america/interest', json={**BODY, 'email': 'old@example.com'}).status_code == 201
+    pricing = client.get(f'{API}/admin/north-america/pricing').json()
+    assert pricing == {'currency': 'USD', 'monthly_cents': 699, 'annual_cents': 6900, 'price_version': 'na-2026-12'}
+    saved = client.put(f'{API}/admin/north-america/pricing', json={'monthly_cents': 799, 'annual_cents': 7900,
+                                                                    'price_version': 'na-2027-01'})
+    assert saved.status_code == 200 and saved.json()['monthly_cents'] == 799
+    assert anon.post(f'{API}/north-america/interest', json={**BODY, 'email': 'new@example.com'}).status_code == 201
+    items = {row['email']: row for row in client.get(f'{API}/admin/north-america/interests').json()['items']}
+    assert items['old@example.com']['monthly_price_cents'] == 699 and items['old@example.com']['price_version'] == 'na-2026-12'
+    assert items['new@example.com']['monthly_price_cents'] == 799 and items['new@example.com']['price_version'] == 'na-2027-01'
+    assert anon.get(f'{API}/auth/status').json()['pricing']['north_america']['annual_cents'] == 7900
+    assert client.put(f'{API}/admin/north-america/pricing', json={'monthly_cents': 0, 'annual_cents': 7900,
+                                                                   'price_version': 'na-2027-02'}).status_code == 422

@@ -122,3 +122,26 @@ def test_expired_checkout_cancels_a_pending_order(client, other, monkeypatch):
     order = client.get(f'{V1}/admin/billing/orders').json()['items'][0]
     assert order['status'] == 'cancelled'
     assert other.get(f'{V1}/membership').json()['days_left'] in (None, 0)
+
+
+def test_stripe_keys_can_be_saved_in_admin_without_exposing_them(client, other, monkeypatch):
+    monkeypatch.delenv('ARTFRAME_STRIPE_SECRET_KEY', raising=False)
+    monkeypatch.delenv('ARTFRAME_STRIPE_WEBHOOK_SECRET', raising=False)
+    initial = client.get(f'{V1}/admin/billing/stripe').json()
+    assert initial['configured'] is False and initial['secret_key_source'] is None and initial['webhook_secret_source'] is None
+    assert other.get(f'{V1}/admin/billing/stripe').status_code == 403
+    assert client.put(f'{V1}/admin/billing/stripe', json={'secret_key': 'bad', 'webhook_secret': 'bad'}).status_code == 422
+    saved = client.put(f'{V1}/admin/billing/stripe', json={'secret_key': 'sk_test_admin1234',
+                                                            'webhook_secret': 'whsec_admin1234'})
+    assert saved.status_code == 200, saved.text
+    data = saved.json()
+    assert data['configured'] is True and data['secret_key_source'] == 'admin' and data['webhook_secret_source'] == 'admin'
+    assert data['secret_key_hint'].endswith('1234') and data['webhook_secret_hint'].endswith('1234')
+    assert 'sk_test_admin1234' not in saved.text and 'whsec_admin1234' not in saved.text
+    from apps.api.app import billing_stripe
+    assert billing_stripe.secret_key() == 'sk_test_admin1234' and billing_stripe.webhook_secret() == 'whsec_admin1234'
+    monkeypatch.setenv('ARTFRAME_STRIPE_SECRET_KEY', 'sk_test_env1234')
+    monkeypatch.setenv('ARTFRAME_STRIPE_WEBHOOK_SECRET', 'whsec_env1234')
+    cleared = client.delete(f'{V1}/admin/billing/stripe')
+    assert cleared.status_code == 200 and cleared.json()['secret_key_source'] == 'environment'
+    assert cleared.json()['secret_key_hint'].endswith('1234') and cleared.json()['configured'] is True

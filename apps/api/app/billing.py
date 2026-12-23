@@ -12,11 +12,13 @@ import io
 import json
 import secrets
 import time
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from . import config
 from . import main as core
 from . import billing_stripe
 from .auth import Ctx, audit, platform_admin, platform_record
@@ -179,6 +181,11 @@ class MarkPaidRequest(BaseModel):
     payment_reference: str = Field(min_length=1, max_length=120)
 
 
+class StripeSettingsRequest(BaseModel):
+    secret_key: Optional[str] = Field(default=None, max_length=400)
+    webhook_secret: Optional[str] = Field(default=None, max_length=400)
+
+
 def _refundable_membership_days(order) -> int:
     try:
         return int(json.loads(order['metadata'] or '{}').get('days') or 0)
@@ -289,6 +296,58 @@ def mark_space_order_paid(order_id: str, req: MarkPaidRequest, ctx: Ctx = Depend
     with core.db() as conn:
         updated = conn.execute(ORDER_SQL + ' WHERE o.id=?', (order_id,)).fetchone()
     return order_out(updated)
+
+
+@admin.get('/billing/stripe')
+def stripe_settings(ctx: Ctx = Depends(platform_admin)):
+    return billing_stripe.out()
+
+
+@admin.put('/billing/stripe')
+def save_stripe_settings(req: StripeSettingsRequest, ctx: Ctx = Depends(platform_admin)):
+    """Save Stripe keys in site settings; empty or omitted fields keep or clear the admin override."""
+    saved = config.stored('stripe_settings') or {}
+    if not isinstance(saved, dict):
+        saved = {}
+    changed = []
+    if req.secret_key is not None:
+        value = req.secret_key.strip()
+        if value and not (value.startswith(('sk_test_', 'sk_live_', 'rk_test_', 'rk_live_')) and len(value) >= 12):
+            raise HTTPException(422, 'stripe_secret_invalid')
+        if value:
+            saved['secret_key'] = value
+        else:
+            saved.pop('secret_key', None)
+        changed.append('secret_key')
+    if req.webhook_secret is not None:
+        value = req.webhook_secret.strip()
+        if value and not (value.startswith('whsec_') and len(value) >= 12):
+            raise HTTPException(422, 'stripe_webhook_invalid')
+        if value:
+            saved['webhook_secret'] = value
+        else:
+            saved.pop('webhook_secret', None)
+        changed.append('webhook_secret')
+    with core.db() as conn:
+        if saved:
+            conn.execute("""INSERT INTO platform_settings(key,value,updated_by,updated_at) VALUES(?,?,?,?)
+                            ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by,
+                              updated_at=excluded.updated_at""",
+                         ('stripe_settings', json.dumps(saved), ctx.user_id, time.time()))
+        else:
+            conn.execute("DELETE FROM platform_settings WHERE key='stripe_settings'")
+        platform_record(ctx, 'billing.stripe_updated', 'stripe_settings',
+                        {'changed': changed, 'secret_configured': bool(saved.get('secret_key')),
+                         'webhook_configured': bool(saved.get('webhook_secret'))}, conn=conn)
+    return billing_stripe.out()
+
+
+@admin.delete('/billing/stripe')
+def clear_stripe_settings(ctx: Ctx = Depends(platform_admin)):
+    with core.db() as conn:
+        conn.execute("DELETE FROM platform_settings WHERE key='stripe_settings'")
+        platform_record(ctx, 'billing.stripe_cleared', 'stripe_settings', conn=conn)
+    return billing_stripe.out()
 
 
 @admin.get('/billing/orders')

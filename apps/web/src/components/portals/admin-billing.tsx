@@ -2,7 +2,7 @@
 /** The finance view of the unified payment ledger. */
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
-import {Download} from 'lucide-react';
+import {CreditCard, Download} from 'lucide-react';
 import {api, downloadFile, errorKey, formatTime} from '@/lib/api';
 import Modal from '../modal';
 import {Kpi} from '../shell/ui';
@@ -15,6 +15,9 @@ type AuditIssue = {id: string; number: string; product: string; status: string; 
   payment_cents: number; refund_cents: number; provider: string; created_at: number; issues: string[]};
 type Audit = {checked_at: number; ok: boolean; anomalies: AuditIssue[]; orphan_transaction_orders: string[];
   summary: {orders: number; by_status: Record<string, number>; payment_transactions: number; refund_transactions: number; anomalies: number}};
+type Stripe = {configured: boolean; available: boolean; secret_key_configured: boolean; secret_key_hint: string;
+  secret_key_source: 'admin' | 'environment' | null; webhook_secret_configured: boolean; webhook_secret_hint: string;
+  webhook_secret_source: 'admin' | 'environment' | null; return_base: string; webhook_path: string};
 
 export function BillingPanel({onNotice}: {onNotice: (k: string) => void}) {
   const t = useTranslations();
@@ -23,11 +26,13 @@ export function BillingPanel({onNotice}: {onNotice: (k: string) => void}) {
   const [audit, setAudit] = useState<Audit | null>(null);
   const [refunding, setRefunding] = useState<Order | null>(null);
   const [markingPaid, setMarkingPaid] = useState<Order | null>(null);
+  const [stripe, setStripe] = useState<Stripe | null>(null);
+  const [stripeOpen, setStripeOpen] = useState(false);
   const load = useCallback(async () => {
     try {
-      const [orders, check] = await Promise.all([api<Billing>('/api/admin/billing/orders'),
-        api<Audit>('/api/admin/billing/reconciliation')]);
-      setData(orders); setAudit(check);
+      const [orders, check, gateway] = await Promise.all([api<Billing>('/api/admin/billing/orders'),
+        api<Audit>('/api/admin/billing/reconciliation'), api<Stripe>('/api/admin/billing/stripe')]);
+      setData(orders); setAudit(check); setStripe(gateway);
     } catch (e) {onNotice(errorKey(e));}
   }, [onNotice]);
   useEffect(() => {void load();}, [load]);
@@ -45,6 +50,13 @@ export function BillingPanel({onNotice}: {onNotice: (k: string) => void}) {
     {data && <section className="kpi-grid">
       <Kpi label={t('billingPaidOrders')} value={paid} sub={`${data.total} ${t('billingOrderTotal')}`}/>
       <Kpi label={t('billingPaidTotal')} value={total}/>
+    </section>}
+    {stripe && <section className="billing-audit">
+      <div className="section-heading"><div><h2>{t('billingStripeTitle')}</h2><p>{t('billingStripeHint')}</p></div>
+        <button className="button small" onClick={() => setStripeOpen(true)}><CreditCard size={15}/>{t('billingStripeConfigure')}</button></div>
+      <p className={`callout ${stripe.available ? 'callout-ok' : 'callout-bad'}`}>{t(stripe.available ? 'billingStripeActive' : stripe.configured ? 'billingStripeReturnMissing' : 'billingStripeNotConfigured')}</p>
+      <p className="help-text">{t('billingStripeWebhookPath', {path: stripe.webhook_path})}</p>
+      <p className="help-text">{t('billingStripeReturn', {url: stripe.return_base || '—'})}</p>
     </section>}
     {audit && <section className="billing-audit">
       <div className="section-heading"><div><h2>{t('billingAuditTitle')}</h2><p>{t('billingAuditHint')}</p></div>
@@ -79,6 +91,7 @@ export function BillingPanel({onNotice}: {onNotice: (k: string) => void}) {
     </div>
     {refunding && <RefundDialog order={refunding} onClose={() => setRefunding(null)} onDone={async () => {setRefunding(null); await load();}} onNotice={onNotice}/>}
     {markingPaid && <MarkPaidDialog order={markingPaid} onClose={() => setMarkingPaid(null)} onDone={async () => {setMarkingPaid(null); await load();}} onNotice={onNotice}/>}
+    {stripeOpen && <StripeDialog stripe={stripe} onClose={() => setStripeOpen(false)} onDone={async () => {setStripeOpen(false); await load();}} onNotice={onNotice}/>}
   </section>;
 }
 
@@ -132,6 +145,51 @@ function MarkPaidDialog({order, onClose, onDone, onNotice}: {order: Order; onClo
       <label className="field-label">{t('billingPaymentReference')}<input required maxLength={120} value={reference} onChange={e => setReference(e.target.value)} placeholder={t('billingPaymentReferencePlaceholder')}/></label>
       {error && <p className="form-error" role="alert">{t(t.has(error) ? error : 'requestError')}</p>}
       <div className="modal-actions"><button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button><button type="submit" className="button primary" disabled={busy}>{t(busy ? 'sending' : 'billingMarkPaidSubmit')}</button></div>
+    </form>
+  </Modal>;
+}
+
+
+function StripeDialog({stripe, onClose, onDone, onNotice}: {stripe: Stripe | null; onClose: () => void; onDone: () => Promise<void>; onNotice: (k: string) => void}) {
+  const t = useTranslations();
+  const [secret, setSecret] = useState(''), [webhook, setWebhook] = useState('');
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  if (!stripe) return null;
+  const source = (value: 'admin' | 'environment' | null) => value ? t(`billingStripeSource_${value}`) : '—';
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const payload: Record<string, string> = {};
+    if (secret.trim()) payload.secret_key = secret.trim();
+    if (webhook.trim()) payload.webhook_secret = webhook.trim();
+    if (!Object.keys(payload).length) return;
+    setBusy(true); setError('');
+    try {await api('/api/admin/billing/stripe', payload, 'PUT'); onNotice('billingStripeSaved'); await onDone();}
+    catch (e) {setError(errorKey(e));} finally {setBusy(false);}
+  }
+  async function clear() {
+    if (!window.confirm(t('billingStripeClearConfirm'))) return;
+    setBusy(true); setError('');
+    try {await api('/api/admin/billing/stripe', {}, 'DELETE'); onNotice('billingStripeCleared'); await onDone();}
+    catch (e) {setError(errorKey(e));} finally {setBusy(false);}
+  }
+  const canClear = stripe.secret_key_source === 'admin' || stripe.webhook_secret_source === 'admin';
+  return <Modal title={t('billingStripeTitle')} onClose={() => !busy && onClose()}>
+    <form className="field-grid" onSubmit={submit}>
+      <p className="dialog-copy">{t('billingStripeHint')}</p>
+      <p className="help-text">{t('billingStripeSecurity')}</p>
+      <p className="help-text">{t('billingStripeWebhookPath', {path: stripe.webhook_path})}</p>
+      <label className="field-label">{t('billingStripeSecretKey')}
+        <input type="password" autoComplete="new-password" maxLength={400} value={secret} onChange={e => setSecret(e.target.value)} placeholder={stripe.secret_key_configured ? t('billingStripeKeep') : 'sk_test_… / sk_live_…'}/></label>
+      {stripe.secret_key_configured && <p className="help-text">{t('billingStripeSecretHint', {hint: stripe.secret_key_hint, source: source(stripe.secret_key_source)})}</p>}
+      <label className="field-label">{t('billingStripeWebhookSecret')}
+        <input type="password" autoComplete="new-password" maxLength={400} value={webhook} onChange={e => setWebhook(e.target.value)} placeholder={stripe.webhook_secret_configured ? t('billingStripeKeep') : 'whsec_…'}/></label>
+      {stripe.webhook_secret_configured && <p className="help-text">{t('billingStripeWebhookHint', {hint: stripe.webhook_secret_hint, source: source(stripe.webhook_secret_source)})}</p>}
+      {error && <p className="form-error" role="alert">{t(t.has(error) ? error : 'requestError')}</p>}
+      <div className="modal-actions">
+        {canClear && <button type="button" className="button" disabled={busy} onClick={() => void clear()}>{t('billingStripeClear')}</button>}
+        <button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button>
+        <button className="button primary" disabled={busy || (!secret.trim() && !webhook.trim())}>{t(busy ? 'sending' : 'billingStripeSave')}</button>
+      </div>
     </form>
   </Modal>;
 }

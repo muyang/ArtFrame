@@ -1885,6 +1885,35 @@
         "title": "MarkPaidRequest",
         "type": "object"
       },
+      "NorthAmericaPricingRequest": {
+        "properties": {
+          "annual_cents": {
+            "maximum": 100000000.0,
+            "minimum": 1.0,
+            "title": "Annual Cents",
+            "type": "integer"
+          },
+          "monthly_cents": {
+            "maximum": 10000000.0,
+            "minimum": 1.0,
+            "title": "Monthly Cents",
+            "type": "integer"
+          },
+          "price_version": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Price Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "monthly_cents",
+          "annual_cents",
+          "price_version"
+        ],
+        "title": "NorthAmericaPricingRequest",
+        "type": "object"
+      },
       "Note": {
         "properties": {
           "note": {
@@ -3787,6 +3816,42 @@
         "title": "Sleep",
         "type": "object"
       },
+      "SpacePricingRequest": {
+        "properties": {
+          "cn_monthly_fee_cents": {
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Cn Monthly Fee Cents",
+            "type": "integer"
+          },
+          "cn_setup_fee_cents": {
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Cn Setup Fee Cents",
+            "type": "integer"
+          },
+          "na_monthly_fee_cents": {
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Na Monthly Fee Cents",
+            "type": "integer"
+          },
+          "na_setup_fee_cents": {
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Na Setup Fee Cents",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cn_setup_fee_cents",
+          "cn_monthly_fee_cents",
+          "na_setup_fee_cents",
+          "na_monthly_fee_cents"
+        ],
+        "title": "SpacePricingRequest",
+        "type": "object"
+      },
       "SpaceRecordRequest": {
         "properties": {
           "authorization_summary": {
@@ -3860,6 +3925,36 @@
           "roles"
         ],
         "title": "StaffRolesRequest",
+        "type": "object"
+      },
+      "StripeSettingsRequest": {
+        "properties": {
+          "secret_key": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Key"
+          },
+          "webhook_secret": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webhook Secret"
+          }
+        },
+        "title": "StripeSettingsRequest",
         "type": "object"
       },
       "Subscription": {
@@ -4460,6 +4555,30 @@
             ],
             "title": "Artist Signup"
           },
+          "complaint_email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complaint Email"
+          },
+          "contact_email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Email"
+          },
           "edition_artist_share_percent": {
             "anyOf": [
               {
@@ -4486,6 +4605,54 @@
               }
             ],
             "title": "Fx Rates"
+          },
+          "invoice_note_en": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Note En"
+          },
+          "invoice_note_zh": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Note Zh"
+          },
+          "legal_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Name"
+          },
+          "legal_name_en": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Name En"
           },
           "membership_grace_days": {
             "anyOf": [
@@ -4548,6 +4715,30 @@
             ],
             "title": "Open Signup"
           },
+          "registered_address": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registered Address"
+          },
+          "registered_address_en": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registered Address En"
+          },
           "royalty_cents_per_hour": {
             "anyOf": [
               {
@@ -4572,6 +4763,18 @@
               }
             ],
             "title": "Support Email"
+          },
+          "tax_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Id"
           },
           "withdrawal_notice_days": {
             "anyOf": [
@@ -5899,6 +6102,80 @@
           }
         },
         "summary": "Billing Reconciliation",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/stripe": {
+      "delete": {
+        "operationId": "clear_stripe_settings_api_v1_admin_billing_stripe_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear Stripe Settings",
+        "tags": [
+          "Admin portal"
+        ]
+      },
+      "get": {
+        "operationId": "stripe_settings_api_v1_admin_billing_stripe_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stripe Settings",
+        "tags": [
+          "Admin portal"
+        ]
+      },
+      "put": {
+        "description": "Save Stripe keys in site settings; empty or omitted fields keep or clear the admin override.",
+        "operationId": "save_stripe_settings_api_v1_admin_billing_stripe_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StripeSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Stripe Settings",
         "tags": [
           "Admin portal"
         ]
@@ -7663,6 +7940,63 @@
         ]
       }
     },
+    "/api/v1/admin/north-america/pricing": {
+      "get": {
+        "operationId": "get_na_pricing_api_v1_admin_north_america_pricing_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Na Pricing",
+        "tags": [
+          "Admin portal"
+        ]
+      },
+      "put": {
+        "description": "Set the English price-test offer; existing waitlist rows keep the price and version they saw.",
+        "operationId": "put_na_pricing_api_v1_admin_north_america_pricing_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NorthAmericaPricingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Na Pricing",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
     "/api/v1/admin/orders": {
       "get": {
         "description": "Orders to work through (default: everything not yet delivered or cancelled), oldest new orders first.",
@@ -8571,7 +8905,16 @@
                 "withdrawal_notice_days",
                 "edition_artist_share_percent",
                 "fx_rates",
-                "ai_generated_policy"
+                "ai_generated_policy",
+                "legal_name",
+                "legal_name_en",
+                "registered_address",
+                "registered_address_en",
+                "contact_email",
+                "complaint_email",
+                "tax_id",
+                "invoice_note_zh",
+                "invoice_note_en"
               ],
               "title": "Key",
               "type": "string"
@@ -8783,6 +9126,63 @@
           }
         },
         "summary": "Activate Space Inquiry",
+        "tags": [
+          "Admin portal"
+        ]
+      }
+    },
+    "/api/v1/admin/space-pricing": {
+      "get": {
+        "operationId": "get_space_pricing_api_v1_admin_space_pricing_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Space Pricing",
+        "tags": [
+          "Admin portal"
+        ]
+      },
+      "put": {
+        "description": "Set quote prices for future activations; existing spaces keep the amounts captured at activation.",
+        "operationId": "put_space_pricing_api_v1_admin_space_pricing_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpacePricingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Space Pricing",
         "tags": [
           "Admin portal"
         ]

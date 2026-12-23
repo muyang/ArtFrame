@@ -3,13 +3,19 @@
 import {useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {ArrowRight, Building2, Check, Monitor, Send, ShieldCheck} from 'lucide-react';
-import {api, errorKey} from '@/lib/api';
+import {api, errorKey, formatCurrency} from '@/lib/api';
 import {useLink} from './site-context';
+import {useAuthStatus} from './store-data';
 
 export default function SpaceInquiry() {
   const t = useTranslations();
   const locale = useLocale();
   const link = useLink();
+  const status = useAuthStatus();
+  const pricing = status?.pricing?.space ?? {
+    cn: {currency: 'CNY', setup_fee_cents: 169900, monthly_fee_cents: 69900},
+    na: {currency: 'USD', setup_fee_cents: 24900, monthly_fee_cents: 9900},
+  };
   const [company, setCompany] = useState('');
   const [contact, setContact] = useState('');
   const [email, setEmail] = useState('');
@@ -61,14 +67,14 @@ export default function SpaceInquiry() {
       <div className="spaces-price-grid">
         <article className="spaces-price-card">
           <p className="spaces-card-label">{t('spacesCnLabel')}</p>
-          <p className="spaces-price">{t('spacesCnSetup')}</p>
-          <p className="spaces-monthly">{t('spacesCnMonthly')}</p>
+          <p className="spaces-price">{t('spacesCnSetup', {price: formatCurrency(locale, pricing.cn.setup_fee_cents, pricing.cn.currency)})}</p>
+          <p className="spaces-monthly">{t('spacesCnMonthly', {price: formatCurrency(locale, pricing.cn.monthly_fee_cents, pricing.cn.currency)})}</p>
           <p className="spaces-note">{t('spacesCnNote')}</p>
         </article>
         <article className="spaces-price-card waitlist">
           <p className="spaces-card-label">{t('spacesNaLabel')}</p>
-          <p className="spaces-price">{t('spacesNaSetup')}</p>
-          <p className="spaces-monthly">{t('spacesNaMonthly')}</p>
+          <p className="spaces-price">{t('spacesNaSetup', {price: formatCurrency(locale, pricing.na.setup_fee_cents, pricing.na.currency)})}</p>
+          <p className="spaces-monthly">{t('spacesNaMonthly', {price: formatCurrency(locale, pricing.na.monthly_fee_cents, pricing.na.currency)})}</p>
           <p className="spaces-note">{t('spacesNaNote')}</p>
         </article>
       </div>

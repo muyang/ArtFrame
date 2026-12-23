@@ -49,14 +49,28 @@ class SettingsRequest(BaseModel):
     fx_rates: Optional[dict[str, float]] = None
     # Works declared as mostly AI-generated: accepted like any work, accepted but not sold as editions, or refused.
     ai_generated_policy: Optional[Literal['allowed', 'no_editions', 'refused']] = None
+    # Operator identity and invoice fields used when legal pages and agreements are finalised.
+    legal_name: Optional[str] = Field(default=None, max_length=200)
+    legal_name_en: Optional[str] = Field(default=None, max_length=200)
+    registered_address: Optional[str] = Field(default=None, max_length=500)
+    registered_address_en: Optional[str] = Field(default=None, max_length=500)
+    contact_email: Optional[str] = Field(default=None, max_length=254)
+    complaint_email: Optional[str] = Field(default=None, max_length=254)
+    tax_id: Optional[str] = Field(default=None, max_length=100)
+    invoice_note_zh: Optional[str] = Field(default=None, max_length=1000)
+    invoice_note_en: Optional[str] = Field(default=None, max_length=1000)
 
 
 SETTING_KEYS = ('open_signup', 'artist_signup', 'support_email', 'royalty_cents_per_hour', 'membership_included_days',
                 'membership_grace_days', 'membership_payment_note_zh', 'membership_payment_note_en', 'withdrawal_notice_days',
-                'edition_artist_share_percent', 'fx_rates', 'ai_generated_policy')
+                'edition_artist_share_percent', 'fx_rates', 'ai_generated_policy', 'legal_name', 'legal_name_en',
+                'registered_address', 'registered_address_en', 'contact_email', 'complaint_email', 'tax_id',
+                'invoice_note_zh', 'invoice_note_en')
 SettingKey = Literal['open_signup', 'artist_signup', 'support_email', 'royalty_cents_per_hour', 'membership_included_days',
                      'membership_grace_days', 'membership_payment_note_zh', 'membership_payment_note_en', 'withdrawal_notice_days',
-                     'edition_artist_share_percent', 'fx_rates', 'ai_generated_policy']
+                     'edition_artist_share_percent', 'fx_rates', 'ai_generated_policy', 'legal_name', 'legal_name_en',
+                     'registered_address', 'registered_address_en', 'contact_email', 'complaint_email', 'tax_id',
+                     'invoice_note_zh', 'invoice_note_en']
 
 
 def settings_out() -> dict:
@@ -79,6 +93,15 @@ def settings_out() -> dict:
         'edition_artist_share_percent': {'value': s.edition_share, 'default': 70, 'overridden': config.stored('edition_artist_share_percent') is not None},
         'ai_generated_policy': {'value': s.ai_generated_policy, 'default': 'no_editions', 'overridden': config.stored('ai_generated_policy') is not None},
         'fx_rates': {'value': s.fx_rates, 'default': {}, 'overridden': config.stored('fx_rates') is not None},
+        'legal_name': {'value': config.stored('legal_name') or '', 'default': '', 'overridden': config.stored('legal_name') is not None},
+        'legal_name_en': {'value': config.stored('legal_name_en') or '', 'default': '', 'overridden': config.stored('legal_name_en') is not None},
+        'registered_address': {'value': config.stored('registered_address') or '', 'default': '', 'overridden': config.stored('registered_address') is not None},
+        'registered_address_en': {'value': config.stored('registered_address_en') or '', 'default': '', 'overridden': config.stored('registered_address_en') is not None},
+        'contact_email': {'value': config.stored('contact_email') or '', 'default': '', 'overridden': config.stored('contact_email') is not None},
+        'complaint_email': {'value': config.stored('complaint_email') or '', 'default': '', 'overridden': config.stored('complaint_email') is not None},
+        'tax_id': {'value': config.stored('tax_id') or '', 'default': '', 'overridden': config.stored('tax_id') is not None},
+        'invoice_note_zh': {'value': config.stored('invoice_note_zh') or '', 'default': '', 'overridden': config.stored('invoice_note_zh') is not None},
+        'invoice_note_en': {'value': config.stored('invoice_note_en') or '', 'default': '', 'overridden': config.stored('invoice_note_en') is not None},
         'environment': s.env,
     }
 
@@ -92,11 +115,16 @@ def get_settings(ctx: Ctx = Depends(platform_admin)):
 def put_settings(req: SettingsRequest, ctx: Ctx = Depends(platform_admin)):
     """Save the given settings (null = leave unchanged)."""
     changes = req.model_dump(exclude_none=True)
-    if 'support_email' in changes:
-        email = changes['support_email'].strip().lower()
-        if email and not EMAIL.fullmatch(email):
-            raise HTTPException(422, 'invalid_email')
-        changes['support_email'] = email
+    for key in ('support_email', 'contact_email', 'complaint_email'):
+        if key in changes:
+            email = changes[key].strip().lower()
+            if email and not EMAIL.fullmatch(email):
+                raise HTTPException(422, 'invalid_email')
+            changes[key] = email
+    for key in ('legal_name', 'legal_name_en', 'registered_address', 'registered_address_en', 'tax_id',
+                'invoice_note_zh', 'invoice_note_en'):
+        if key in changes:
+            changes[key] = changes[key].strip()
     if 'fx_rates' in changes:
         from . import regions
         known = set(regions.CURRENCY.values()) - {regions.BASE}

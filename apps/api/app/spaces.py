@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import auth, billing
+from . import auth, billing, config
 from . import main as core
 from .auth import Ctx, audit, client_ip, limiter, normalize_email, platform_admin, platform_record
 
@@ -31,7 +31,6 @@ STATUSES = ('new', 'contacted', 'qualified', 'won', 'lost')
 FIELDS = ('id', 'company', 'contact_name', 'email', 'phone', 'city', 'market', 'venue_type', 'screens', 'message',
           'status', 'notes', 'source', 'consent_at', 'created_at', 'updated_at')
 SPACE_DAY = 30 * 86400
-SPACE_PLAN = {'cn': {'currency': 'CNY', 'setup_fee_cents': 169900, 'monthly_fee_cents': 69900}}
 SPACE_FIELDS = ('id', 'inquiry_id', 'name', 'contact_name', 'email', 'phone', 'city', 'market', 'workspace_id', 'status',
                 'currency', 'setup_fee_cents', 'monthly_fee_cents', 'screen_limit', 'commercial_terms', 'notes',
                 'period_start', 'period_end', 'started_at', 'paused_at', 'ended_at', 'status_note', 'created_at', 'updated_at')
@@ -67,6 +66,13 @@ class SpaceRecordRequest(BaseModel):
 
 class SpaceStatusRequest(BaseModel):
     note: str = Field(default='', max_length=300)
+
+
+class SpacePricingRequest(BaseModel):
+    cn_setup_fee_cents: int = Field(ge=0, le=100_000_000)
+    cn_monthly_fee_cents: int = Field(ge=0, le=100_000_000)
+    na_setup_fee_cents: int = Field(ge=0, le=100_000_000)
+    na_monthly_fee_cents: int = Field(ge=0, le=100_000_000)
 
 
 class ActivateSpaceRequest(BaseModel):
@@ -238,7 +244,8 @@ def list_space_inquiries(ctx: Ctx = Depends(platform_admin), status: Optional[St
             if row['status'] in counts:
                 counts[row['status']] = int(row['count'])
         total = conn.execute('SELECT COUNT(*) FROM space_inquiries').fetchone()[0]
-    return {'items': [inquiry_out(r) for r in rows], 'counts': counts, 'total': int(total)}
+    return {'items': [inquiry_out(r) for r in rows], 'counts': counts, 'total': int(total),
+            'pricing': config.settings.space_pricing}
 
 
 @admin.patch('/space-inquiries/{inquiry_id}')
@@ -262,6 +269,30 @@ def update_space_inquiry(inquiry_id: str, req: InquiryUpdate, ctx: Ctx = Depends
     return inquiry_out(row)
 
 
+@admin.get('/space-pricing')
+def get_space_pricing(ctx: Ctx = Depends(platform_admin)):
+    return config.settings.space_pricing
+
+
+@admin.put('/space-pricing')
+def put_space_pricing(req: SpacePricingRequest, ctx: Ctx = Depends(platform_admin)):
+    """Set quote prices for future activations; existing spaces keep the amounts captured at activation."""
+    values = {'space_cn_setup_fee_cents': req.cn_setup_fee_cents,
+              'space_cn_monthly_fee_cents': req.cn_monthly_fee_cents,
+              'space_na_setup_fee_cents': req.na_setup_fee_cents,
+              'space_na_monthly_fee_cents': req.na_monthly_fee_cents}
+    with core.db() as conn:
+        for key, value in values.items():
+            conn.execute("""INSERT INTO platform_settings(key,value,updated_by,updated_at) VALUES(?,?,?,?)
+                            ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by,
+                              updated_at=excluded.updated_at""",
+                         (key, json.dumps(value), ctx.user_id, time.time()))
+        platform_record(ctx, 'space.pricing_updated', 'space-pricing',
+                        {'cn_setup': req.cn_setup_fee_cents, 'cn_monthly': req.cn_monthly_fee_cents,
+                         'na_setup': req.na_setup_fee_cents, 'na_monthly': req.na_monthly_fee_cents}, conn=conn)
+    return config.settings.space_pricing
+
+
 @admin.post('/space-inquiries/{inquiry_id}/activate', status_code=201)
 def activate_space_inquiry(inquiry_id: str, req: ActivateSpaceRequest, ctx: Ctx = Depends(platform_admin)):
     """Turn a qualified inquiry into a managed space and create its setup/first-month orders."""
@@ -275,7 +306,7 @@ def activate_space_inquiry(inquiry_id: str, req: ActivateSpaceRequest, ctx: Ctx 
             raise HTTPException(409, 'space_market_not_serviceable')
         if conn.execute('SELECT 1 FROM spaces WHERE inquiry_id=?', (inquiry_id,)).fetchone():
             raise HTTPException(409, 'space_already_activated')
-        plan = SPACE_PLAN['cn']
+        plan = config.settings.space_pricing['cn']
         screen_limit = req.screen_limit or inquiry['screens']
         workspace_id = auth.create_workspace(conn, inquiry['company'][:80], ctx.user_id)
         conn.execute("UPDATE workspaces SET kind='space' WHERE id=?", (workspace_id,))

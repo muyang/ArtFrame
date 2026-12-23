@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import secrets
 import time
 from typing import Literal, Optional
@@ -16,19 +17,21 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import growth
+from . import config, growth
 from . import main as core
 from .auth import Ctx, client_ip, limiter, normalize_email, platform_admin, platform_record
 
 router = APIRouter(tags=['North America'])
 admin = APIRouter(tags=['Admin portal'])
 
-MONTHLY_CENTS = 699
-ANNUAL_CENTS = 6900
-CURRENCY = 'USD'
-PRICE_VERSION = 'na-2026-12'
 INTEREST_FIELDS = ('id', 'name', 'email', 'city', 'country', 'plan', 'note', 'monthly_price_cents', 'annual_price_cents',
                    'currency', 'price_version', 'ref_code', 'source', 'consent_at', 'created_at')
+
+
+class NorthAmericaPricingRequest(BaseModel):
+    monthly_cents: int = Field(ge=1, le=10_000_000)
+    annual_cents: int = Field(ge=1, le=100_000_000)
+    price_version: str = Field(min_length=1, max_length=40)
 
 
 class InterestRequest(BaseModel):
@@ -58,6 +61,7 @@ def north_america_interest(req: InterestRequest, request: Request):
         raise HTTPException(422, 'city_required')
     email = normalize_email(req.email)
     now = time.time()
+    pricing = config.settings.north_america_pricing
     with core.db() as conn:
         ref = growth.ref_of(conn, request)
         conn.execute('''INSERT INTO membership_price_tests(id,name,email,city,country,plan,note,monthly_price_cents,
@@ -69,7 +73,8 @@ def north_america_interest(req: InterestRequest, request: Request):
                           currency=excluded.currency, price_version=excluded.price_version, ref_code=excluded.ref_code,
                           source=excluded.source, consent_at=excluded.consent_at''',
                      ('napt_' + secrets.token_hex(10), name[:80], email[:254], city[:80], req.country, req.plan, req.note.strip()[:500],
-                      MONTHLY_CENTS, ANNUAL_CENTS, CURRENCY, PRICE_VERSION, ref, 'north_america', now, now))
+                      pricing['monthly_cents'], pricing['annual_cents'], pricing['currency'], pricing['price_version'],
+                      ref, 'north_america', now, now))
     return {'received': True}
 
 
@@ -86,7 +91,31 @@ def list_na_interests(ctx: Ctx = Depends(platform_admin), plan: Optional[Literal
                 counts[row['plan']] = int(row['n'])
         counts['total'] = sum(counts[key] for key in ('month', 'year'))
         items = [interest_out(row) for row in rows]
-    return {'items': items, 'counts': counts, 'total': len(items)}
+    return {'items': items, 'counts': counts, 'total': len(items), 'pricing': config.settings.north_america_pricing}
+
+
+@admin.get('/north-america/pricing')
+def get_na_pricing(ctx: Ctx = Depends(platform_admin)):
+    return config.settings.north_america_pricing
+
+
+@admin.put('/north-america/pricing')
+def put_na_pricing(req: NorthAmericaPricingRequest, ctx: Ctx = Depends(platform_admin)):
+    """Set the English price-test offer; existing waitlist rows keep the price and version they saw."""
+    version = req.price_version.strip()
+    if not version:
+        raise HTTPException(422, 'metadata_required')
+    values = {'north_america_monthly_cents': req.monthly_cents, 'north_america_annual_cents': req.annual_cents,
+              'north_america_price_version': version}
+    with core.db() as conn:
+        for key, value in values.items():
+            conn.execute("""INSERT INTO platform_settings(key,value,updated_by,updated_at) VALUES(?,?,?,?)
+                            ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by,
+                              updated_at=excluded.updated_at""",
+                         (key, json.dumps(value), ctx.user_id, time.time()))
+        platform_record(ctx, 'north_america.pricing_updated', version,
+                        {'monthly_cents': req.monthly_cents, 'annual_cents': req.annual_cents}, conn=conn)
+    return config.settings.north_america_pricing
 
 
 @admin.get('/north-america/interests.csv')

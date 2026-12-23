@@ -60,7 +60,10 @@ export class ApiError extends Error {
 }
 export type Role='owner'|'admin'|'editor'|'viewer';
 /** `portals`: what the signed-in account can open ([] when signed out); the website's "My frames" needs 'owner'. */
-export type AuthStatus={needs_setup:boolean;authenticated:boolean;portals?:Portal[];entities?:Entity[];open_signup:boolean;setup_token_required:boolean;features:{local_player?:boolean;commerce_sandbox:boolean;artist_signup:boolean};support_email?:string;
+export type LegalProfile={legal_name:string;legal_name_en:string;registered_address:string;registered_address_en:string;contact_email:string;complaint_email:string;tax_id:string;invoice_note_zh:string;invoice_note_en:string};
+export type SpacePrice={currency:string;setup_fee_cents:number;monthly_fee_cents:number};
+export type Pricing={space:{cn:SpacePrice;na:SpacePrice};north_america:{currency:string;monthly_cents:number;annual_cents:number;price_version:string}};
+export type AuthStatus={needs_setup:boolean;authenticated:boolean;portals?:Portal[];entities?:Entity[];open_signup:boolean;setup_token_required:boolean;features:{local_player?:boolean;commerce_sandbox:boolean;artist_signup:boolean};support_email?:string;legal?:LegalProfile;pricing?:Pricing;
   /** Countries a person can choose, the currency of each, and the reference rates against CNY an administrator set. */
   countries?:string[];currencies?:Record<string,string>;fx_rates?:Record<string,number>;
   /** Development installations only: the seeded test accounts, offered on the sign-in page. */
@@ -167,6 +170,10 @@ export const formatMoney = (locale: string, cents: number) => {
   if (DISPLAY.currency === 'CNY') return formatCny(locale, cents);
   return '≈ ' + new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {style: 'currency', currency: DISPLAY.currency}).format(cents / 100 * DISPLAY.rate);
 };
+/** Format a fixed price in its own currency (site offers are not converted into the viewer's display currency). */
+export const formatCurrency = (locale: string, cents: number, currency: string) => new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+  style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: cents % 100 ? 2 : 0,
+}).format(cents / 100);
 /** The name of a country or region in the reader's language ("United States", "美国"). */
 export const countryName = (locale: string, code: string) => {
   try {return new Intl.DisplayNames([locale === 'zh' ? 'zh-CN' : 'en'], {type: 'region'}).of(code) || code;} catch {return code;}

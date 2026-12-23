@@ -1,9 +1,9 @@
 """Minimal Stripe adapter: create one-time Checkout Sessions, verify webhook signatures and issue full refunds.
 
 Only the Checkout Sessions creation and signature verification are implemented here. Keys come from the
-process environment; nothing is stored in the database or returned to browsers. The API process is a
-single writer, and billing_orders holds the authoritative state, so webhook replication is harmless:
-only a pending order can become paid, once.
+admin Stripe settings, falling back to the process environment; the full keys are never returned to browsers.
+The API process is a single writer, and billing_orders holds the authoritative state, so webhook replication is
+harmless: only a pending order can become paid, once.
 """
 from __future__ import annotations
 
@@ -18,6 +18,16 @@ import urllib.request
 from . import config
 
 API = 'https://api.stripe.com/v1'
+SETTINGS_KEY = 'stripe_settings'
+
+
+def _stored() -> dict:
+    value = config.stored(SETTINGS_KEY)
+    return value if isinstance(value, dict) else {}
+
+
+def hint(value: str) -> str:
+    return '••••' + value[-4:] if len(value) >= 8 else ('••••' if value else '')
 
 
 class StripeError(Exception):
@@ -28,16 +38,30 @@ class StripeError(Exception):
 
 
 def secret_key() -> str:
-    return (os.getenv('ARTFRAME_STRIPE_SECRET_KEY') or '').strip()
+    return (str(_stored().get('secret_key') or '') or os.getenv('ARTFRAME_STRIPE_SECRET_KEY') or '').strip()
 
 
 def webhook_secret() -> str:
-    return (os.getenv('ARTFRAME_STRIPE_WEBHOOK_SECRET') or '').strip()
+    return (str(_stored().get('webhook_secret') or '') or os.getenv('ARTFRAME_STRIPE_WEBHOOK_SECRET') or '').strip()
 
 
 def available() -> bool:
     """Both keys and a trusted return URL are needed: create Checkout, accept its webhook, and come back to the site."""
     return bool(secret_key() and webhook_secret() and return_base())
+
+
+def out() -> dict:
+    """Admin-visible status; full keys are never returned, only their last four characters and source."""
+    stored = _stored()
+    env_secret = (os.getenv('ARTFRAME_STRIPE_SECRET_KEY') or '').strip()
+    env_webhook = (os.getenv('ARTFRAME_STRIPE_WEBHOOK_SECRET') or '').strip()
+    secret, webhook = secret_key(), webhook_secret()
+    return {'configured': bool(secret and webhook), 'available': available(),
+            'secret_key_configured': bool(secret), 'secret_key_hint': hint(secret),
+            'secret_key_source': 'admin' if stored.get('secret_key') else ('environment' if env_secret else None),
+            'webhook_secret_configured': bool(webhook), 'webhook_secret_hint': hint(webhook),
+            'webhook_secret_source': 'admin' if stored.get('webhook_secret') else ('environment' if env_webhook else None),
+            'return_base': return_base(), 'webhook_path': '/api/v1/billing/stripe/webhook'}
 
 
 def return_base() -> str:

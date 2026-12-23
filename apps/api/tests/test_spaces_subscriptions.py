@@ -255,3 +255,28 @@ def test_space_contact_can_be_invited_to_the_workspace(client, other):
     assert client.post(f"{V1}/admin/spaces/{space['id']}/end", json={}).status_code == 200
     ended = client.post(f"{V1}/admin/spaces/{space['id']}/invite")
     assert ended.status_code == 409 and ended.json()['detail'] == 'space_already_ended'
+
+
+def test_space_prices_apply_to_future_activations_only(client):
+    assert client.post(f'{V1}/space-inquiries', json=INQUIRY).status_code == 201
+    first = client.get(f'{V1}/admin/space-inquiries').json()['items'][0]
+    old = _activate(client, first)
+    assert old['space']['setup_fee_cents'] == 169900 and old['space']['monthly_fee_cents'] == 69900
+    changed = client.put(f'{V1}/admin/space-pricing', json={'cn_setup_fee_cents': 199900, 'cn_monthly_fee_cents': 79900,
+                                                            'na_setup_fee_cents': 29900, 'na_monthly_fee_cents': 12900})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()['cn'] == {'currency': 'CNY', 'setup_fee_cents': 199900, 'monthly_fee_cents': 79900}
+    assert changed.json()['na'] == {'currency': 'USD', 'setup_fee_cents': 29900, 'monthly_fee_cents': 12900}
+    listed = client.get(f'{V1}/admin/space-inquiries').json()
+    assert listed['pricing']['cn']['setup_fee_cents'] == 199900
+    assert client.get(f'{V1}/auth/status').json()['pricing']['space']['cn']['monthly_fee_cents'] == 79900
+    assert client.get(f'{V1}/admin/spaces').json()['items'][0]['setup_fee_cents'] == 169900
+    assert client.post(f'{V1}/space-inquiries', json={**INQUIRY, 'email': 'next@pebble.example'}).status_code == 201
+    second = next(item for item in client.get(f'{V1}/admin/space-inquiries').json()['items'] if item['email'] == 'next@pebble.example')
+    new = _activate(client, second)
+    assert new['space']['setup_fee_cents'] == 199900 and new['space']['monthly_fee_cents'] == 79900
+    setup = next(order for order in new['orders'] if order['kind'] == 'setup')
+    monthly = next(order for order in new['orders'] if order['kind'] == 'monthly')
+    assert setup['amount_cents'] == 199900 and monthly['amount_cents'] == 79900
+    assert client.put(f'{V1}/admin/space-pricing', json={'cn_setup_fee_cents': -1, 'cn_monthly_fee_cents': 1,
+                                                          'na_setup_fee_cents': 1, 'na_monthly_fee_cents': 1}).status_code == 422

@@ -15,7 +15,7 @@
 
 ## Stripe Checkout（代码已接入，未配置即关闭）
 
-- 配置两个环境变量后才启用：`ARTFRAME_STRIPE_SECRET_KEY`、`ARTFRAME_STRIPE_WEBHOOK_SECRET`。可选 `ARTFRAME_BILLING_RETURN_URL`；未设置时使用 `ARTFRAME_WEB_ORIGINS` 第一项。
+- 可配置两个环境变量：`ARTFRAME_STRIPE_SECRET_KEY`、`ARTFRAME_STRIPE_WEBHOOK_SECRET`；也可由管理员在“收款与账单 › Stripe 在线收款”保存，后台保存优先，清空后回退环境变量。可选 `ARTFRAME_BILLING_RETURN_URL`；未设置时使用 `ARTFRAME_WEB_ORIGINS` 第一项。后台只返回密钥末四位和来源，不返回完整密钥。
 - Webhook 地址：`POST /api/v1/billing/stripe/webhook`。Stripe 控制台添加 `checkout.session.completed`、`checkout.session.async_payment_succeeded` 和 `checkout.session.expired`。签名验证失败返回 400；未配置返回 503。
 - 会员页选择套餐时，若已配置则显示“在线支付”（Stripe Checkout），同时保留“线下转账申请”。在线支付入口是 `POST /api/v1/membership/checkout`。
 - 创建结账时先写 `pending` 订单，再创建 Stripe Checkout Session；Webhook 验证会话、金额和币种后，才把订单改为 `paid`、写入 payment 流水并延长会员。浏览器返回成功页不会直接授予天数。

@@ -5,6 +5,19 @@ import os
 from dataclasses import dataclass, field
 
 DEMO_BOOTSTRAP_TOKEN = 'artframe-local-demo'
+LEGAL_PROFILE_KEYS = ('legal_name', 'legal_name_en', 'registered_address', 'registered_address_en', 'contact_email',
+                      'complaint_email', 'tax_id', 'invoice_note_zh', 'invoice_note_en')
+SPACE_PRICING_DEFAULTS = {'cn': {'currency': 'CNY', 'setup_fee_cents': 169900, 'monthly_fee_cents': 69900},
+                          'na': {'currency': 'USD', 'setup_fee_cents': 24900, 'monthly_fee_cents': 9900}}
+NORTH_AMERICA_PRICING_DEFAULTS = {'currency': 'USD', 'monthly_cents': 699, 'annual_cents': 6900, 'price_version': 'na-2026-12'}
+
+
+def _stored_int(key: str, default: int) -> int:
+    value = stored(key)
+    try:
+        return max(0, int(value)) if value is not None else default
+    except (TypeError, ValueError):
+        return default
 
 
 def stored(key: str):
@@ -128,6 +141,32 @@ class Settings:
             return max(1, int(os.getenv('ARTFRAME_INSIGHT_MIN_HOMES', '5' if self.production else '1')))
         except ValueError:
             return 5
+
+    @property
+    def legal_profile(self) -> dict:
+        """Operator identity and invoice fields for legal pages and agreements; all may be empty until confirmed."""
+        return {key: (stored(key) if isinstance(stored(key), str) else '') for key in LEGAL_PROFILE_KEYS}
+
+    @property
+    def space_pricing(self) -> dict:
+        """Current quoted space prices; existing spaces keep the amounts captured when they were activated."""
+        return {
+            'cn': {'currency': 'CNY',
+                   'setup_fee_cents': _stored_int('space_cn_setup_fee_cents', SPACE_PRICING_DEFAULTS['cn']['setup_fee_cents']),
+                   'monthly_fee_cents': _stored_int('space_cn_monthly_fee_cents', SPACE_PRICING_DEFAULTS['cn']['monthly_fee_cents'])},
+            'na': {'currency': 'USD',
+                   'setup_fee_cents': _stored_int('space_na_setup_fee_cents', SPACE_PRICING_DEFAULTS['na']['setup_fee_cents']),
+                   'monthly_fee_cents': _stored_int('space_na_monthly_fee_cents', SPACE_PRICING_DEFAULTS['na']['monthly_fee_cents'])},
+        }
+
+    @property
+    def north_america_pricing(self) -> dict:
+        """Current English price-test offer; recorded waitlist rows keep the price they saw."""
+        version = stored('north_america_price_version')
+        return {'currency': 'USD',
+                'monthly_cents': _stored_int('north_america_monthly_cents', NORTH_AMERICA_PRICING_DEFAULTS['monthly_cents']),
+                'annual_cents': _stored_int('north_america_annual_cents', NORTH_AMERICA_PRICING_DEFAULTS['annual_cents']),
+                'price_version': version.strip() if isinstance(version, str) and version.strip() else NORTH_AMERICA_PRICING_DEFAULTS['price_version']}
 
     @property
     def web_origins(self) -> list:

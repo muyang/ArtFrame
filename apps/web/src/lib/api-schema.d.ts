@@ -510,6 +510,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/billing/stripe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stripe Settings */
+        get: operations["stripe_settings_api_v1_admin_billing_stripe_get"];
+        /**
+         * Save Stripe Settings
+         * @description Save Stripe keys in site settings; empty or omitted fields keep or clear the admin override.
+         */
+        put: operations["save_stripe_settings_api_v1_admin_billing_stripe_put"];
+        post?: never;
+        /** Clear Stripe Settings */
+        delete: operations["clear_stripe_settings_api_v1_admin_billing_stripe_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/campaigns": {
         parameters: {
             query?: never;
@@ -1061,6 +1083,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/north-america/pricing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Na Pricing */
+        get: operations["get_na_pricing_api_v1_admin_north_america_pricing_get"];
+        /**
+         * Put Na Pricing
+         * @description Set the English price-test offer; existing waitlist rows keep the price and version they saw.
+         */
+        put: operations["put_na_pricing_api_v1_admin_north_america_pricing_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders": {
         parameters: {
             query?: never;
@@ -1485,6 +1528,27 @@ export interface paths {
          * @description Turn a qualified inquiry into a managed space and create its setup/first-month orders.
          */
         post: operations["activate_space_inquiry_api_v1_admin_space_inquiries__inquiry_id__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/space-pricing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Space Pricing */
+        get: operations["get_space_pricing_api_v1_admin_space_pricing_get"];
+        /**
+         * Put Space Pricing
+         * @description Set quote prices for future activations; existing spaces keep the amounts captured at activation.
+         */
+        put: operations["put_space_pricing_api_v1_admin_space_pricing_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5290,6 +5354,15 @@ export interface components {
             /** Payment Reference */
             payment_reference: string;
         };
+        /** NorthAmericaPricingRequest */
+        NorthAmericaPricingRequest: {
+            /** Annual Cents */
+            annual_cents: number;
+            /** Monthly Cents */
+            monthly_cents: number;
+            /** Price Version */
+            price_version: string;
+        };
         /** Note */
         Note: {
             /** Note */
@@ -6196,6 +6269,17 @@ export interface components {
              */
             start: string;
         };
+        /** SpacePricingRequest */
+        SpacePricingRequest: {
+            /** Cn Monthly Fee Cents */
+            cn_monthly_fee_cents: number;
+            /** Cn Setup Fee Cents */
+            cn_setup_fee_cents: number;
+            /** Na Monthly Fee Cents */
+            na_monthly_fee_cents: number;
+            /** Na Setup Fee Cents */
+            na_setup_fee_cents: number;
+        };
         /** SpaceRecordRequest */
         SpaceRecordRequest: {
             /**
@@ -6237,6 +6321,13 @@ export interface components {
         StaffRolesRequest: {
             /** Roles */
             roles: ("admin" | "ops")[];
+        };
+        /** StripeSettingsRequest */
+        StripeSettingsRequest: {
+            /** Secret Key */
+            secret_key?: string | null;
+            /** Webhook Secret */
+            webhook_secret?: string | null;
         };
         /** Subscription */
         Subscription: {
@@ -6457,12 +6548,24 @@ export interface components {
             ai_generated_policy?: ("allowed" | "no_editions" | "refused") | null;
             /** Artist Signup */
             artist_signup?: boolean | null;
+            /** Complaint Email */
+            complaint_email?: string | null;
+            /** Contact Email */
+            contact_email?: string | null;
             /** Edition Artist Share Percent */
             edition_artist_share_percent?: number | null;
             /** Fx Rates */
             fx_rates?: {
                 [key: string]: number;
             } | null;
+            /** Invoice Note En */
+            invoice_note_en?: string | null;
+            /** Invoice Note Zh */
+            invoice_note_zh?: string | null;
+            /** Legal Name */
+            legal_name?: string | null;
+            /** Legal Name En */
+            legal_name_en?: string | null;
             /** Membership Grace Days */
             membership_grace_days?: number | null;
             /** Membership Included Days */
@@ -6473,10 +6576,16 @@ export interface components {
             membership_payment_note_zh?: string | null;
             /** Open Signup */
             open_signup?: boolean | null;
+            /** Registered Address */
+            registered_address?: string | null;
+            /** Registered Address En */
+            registered_address_en?: string | null;
             /** Royalty Cents Per Hour */
             royalty_cents_per_hour?: number | null;
             /** Support Email */
             support_email?: string | null;
+            /** Tax Id */
+            tax_id?: string | null;
             /** Withdrawal Notice Days */
             withdrawal_notice_days?: number | null;
         };
@@ -7442,6 +7551,79 @@ export interface operations {
         };
     };
     billing_reconciliation_api_v1_admin_billing_reconciliation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    stripe_settings_api_v1_admin_billing_stripe_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    save_stripe_settings_api_v1_admin_billing_stripe_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StripeSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_stripe_settings_api_v1_admin_billing_stripe_delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -8586,6 +8768,59 @@ export interface operations {
             };
         };
     };
+    get_na_pricing_api_v1_admin_north_america_pricing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    put_na_pricing_api_v1_admin_north_america_pricing_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NorthAmericaPricingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     orders_api_v1_admin_orders_get: {
         parameters: {
             query?: {
@@ -9236,7 +9471,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                key: "open_signup" | "artist_signup" | "support_email" | "royalty_cents_per_hour" | "membership_included_days" | "membership_grace_days" | "membership_payment_note_zh" | "membership_payment_note_en" | "withdrawal_notice_days" | "edition_artist_share_percent" | "fx_rates" | "ai_generated_policy";
+                key: "open_signup" | "artist_signup" | "support_email" | "royalty_cents_per_hour" | "membership_included_days" | "membership_grace_days" | "membership_payment_note_zh" | "membership_payment_note_en" | "withdrawal_notice_days" | "edition_artist_share_percent" | "fx_rates" | "ai_generated_policy" | "legal_name" | "legal_name_en" | "registered_address" | "registered_address_en" | "contact_email" | "complaint_email" | "tax_id" | "invoice_note_zh" | "invoice_note_en";
             };
             cookie?: never;
         };
@@ -9366,6 +9601,59 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_space_pricing_api_v1_admin_space_pricing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    put_space_pricing_api_v1_admin_space_pricing_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpacePricingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

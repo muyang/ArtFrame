@@ -1,14 +1,20 @@
 'use client';
 /** North America membership price test: a waitlist, never a checkout. */
 import {useState} from 'react';
-import {useTranslations} from 'next-intl';
+import {useLocale, useTranslations} from 'next-intl';
 import {ArrowRight, Check, Globe2} from 'lucide-react';
-import {api, errorKey} from '@/lib/api';
+import {api, errorKey, formatCurrency} from '@/lib/api';
 import {useLink} from './site-context';
+import {useAuthStatus} from './store-data';
 
 export default function NorthAmericaPriceTest() {
   const t = useTranslations();
+  const locale = useLocale();
   const link = useLink();
+  const status = useAuthStatus();
+  const pricing = status?.pricing?.north_america ?? {currency: 'USD', monthly_cents: 699, annual_cents: 6900, price_version: 'na-2026-12'};
+  const monthly = formatCurrency(locale, pricing.monthly_cents, pricing.currency);
+  const annual = formatCurrency(locale, pricing.annual_cents, pricing.currency);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [city, setCity] = useState('');
@@ -46,12 +52,12 @@ export default function NorthAmericaPriceTest() {
       <div className="na-price-grid">
         <article className="na-price-card">
           <p className="na-card-label">{t('naMonthly')}</p>
-          <p className="na-price">{t('naMonthlyPrice')}<small>{t('naMonthlySuffix')}</small></p>
+          <p className="na-price">{t('naMonthlyPrice', {price: monthly})}<small>{t('naMonthlySuffix')}</small></p>
           <button type="button" className="store-button primary" onClick={() => choose('month')}>{t('naChooseMonthly')}<ArrowRight size={16}/></button>
         </article>
         <article className="na-price-card">
           <p className="na-card-label">{t('naAnnual')}</p>
-          <p className="na-price">{t('naAnnualPrice')}<small>{t('naAnnualSuffix')}</small></p>
+          <p className="na-price">{t('naAnnualPrice', {price: annual})}<small>{t('naAnnualSuffix')}</small></p>
           <button type="button" className="store-button primary" onClick={() => choose('year')}>{t('naChooseAnnual')}<ArrowRight size={16}/></button>
         </article>
       </div>
@@ -71,7 +77,7 @@ export default function NorthAmericaPriceTest() {
           <label className="field-label">{t('naCity')}<input required maxLength={80} value={city} onChange={e => setCity(e.target.value)} autoComplete="address-level2"/></label>
           <label className="field-label">{t('naCountry')}<select value={country} onChange={e => setCountry(e.target.value as typeof country)}>
             <option value="US">{t('naCountry_US')}</option><option value="CA">{t('naCountry_CA')}</option><option value="MX">{t('naCountry_MX')}</option><option value="other">{t('naCountry_other')}</option></select></label>
-          <label className="field-label na-wide">{t('naPlan')}<select value={plan} onChange={e => setPlan(e.target.value as 'month' | 'year')}><option value="month">{t('naPlanMonth')}</option><option value="year">{t('naPlanYear')}</option></select></label>
+          <label className="field-label na-wide">{t('naPlan')}<select value={plan} onChange={e => setPlan(e.target.value as 'month' | 'year')}><option value="month">{t('naPlanMonth', {price: monthly})}</option><option value="year">{t('naPlanYear', {price: annual})}</option></select></label>
           <label className="field-label na-wide">{t('naNote')}<textarea rows={3} maxLength={500} value={note} onChange={e => setNote(e.target.value)} placeholder={t('naNotePlaceholder')}/></label>
           <label className="check-row na-wide"><input type="checkbox" required checked={consent} onChange={e => setConsent(e.target.checked)}/><span>{t('naConsent')} <a href={link('/privacy')}>{t('naPrivacy')}</a></span></label>
           {error && <p className="form-error na-wide" role="alert">{message(error)}</p>}

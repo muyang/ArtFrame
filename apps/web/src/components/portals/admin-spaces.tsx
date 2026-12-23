@@ -3,7 +3,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {Copy, Download} from 'lucide-react';
-import {api, downloadFile, errorKey, formatTime} from '@/lib/api';
+import {api, downloadFile, errorKey, formatCurrency, formatTime} from '@/lib/api';
 import Modal from '../modal';
 import {formatDay} from '../shell/gallery';
 import {Kpi} from '../shell/ui';
@@ -13,7 +13,9 @@ const STATUSES = ['new', 'contacted', 'qualified', 'won', 'lost'] as const;
 type SpaceInquiry = {id: string; company: string; contact_name: string; email: string; phone: string; city: string;
   market: 'cn' | 'na'; venue_type: string; screens: number; message: string; status: typeof STATUSES[number]; notes: string;
   source: string; consent_at: number; created_at: number; updated_at: number; space_id?: string | null};
-type Spaces = {items: SpaceInquiry[]; counts: Record<string, number>; total: number};
+type SpacePrice = {currency: string; setup_fee_cents: number; monthly_fee_cents: number};
+type SpacePricing = {cn: SpacePrice; na: SpacePrice};
+type Spaces = {items: SpaceInquiry[]; counts: Record<string, number>; total: number; pricing: SpacePricing};
 type SpaceOrder = {id: string; number: string; description_zh: string; description_en: string; amount_cents: number; currency: string;
   status: string; provider: string; provider_ref: string; created_at: number; paid_at: number | null; kind: string;
   period_start: number | null; period_end: number | null; space_id: string | null};
@@ -39,6 +41,7 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
   const [busySpace, setBusySpace] = useState('');
   const [recordsFor, setRecordsFor] = useState<Space | null>(null);
   const [invite, setInvite] = useState<SpaceInvite | null>(null);
+  const [pricingOpen, setPricingOpen] = useState(false);
   const sites = useSites();
   const load = useCallback(async () => {
     try {
@@ -81,7 +84,8 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
         <p className="muted toolbar-note">{t('adminIntro_spaces')}</p>
         <label className="toolbar-filter"><span className="visually-hidden">{t('spaceInquiryStatus')}</span>
           <select value={filter} onChange={e => setFilter(e.target.value)}><option value="">{t('allStatuses')}</option>{STATUSES.map(s => <option key={s} value={s}>{t(`spaceStatus_${s}`)}</option>)}</select></label>
-        <button className="button primary toolbar-end" onClick={() => void downloadFile('/api/admin/space-inquiries.csv', 'miowl-space-inquiries.csv').catch(e => onNotice(errorKey(e)))}>
+        <button className="button toolbar-end" onClick={() => setPricingOpen(true)}>{t('spacePricingOpen')}</button>
+        <button className="button primary" onClick={() => void downloadFile('/api/admin/space-inquiries.csv', 'miowl-space-inquiries.csv').catch(e => onNotice(errorKey(e)))}>
           <Download size={16}/>{t('usageExport')}</button>
       </div>
       {data && <section className="kpi-grid">
@@ -138,8 +142,9 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
           })}
       </div>
     </section>
-    {selected && <InquiryDialog inquiry={selected} onClose={() => setSelected(null)} onChanged={async () => {setSelected(null); await load(); onChanged();}} onNotice={onNotice}/>}
+    {selected && data && <InquiryDialog inquiry={selected} pricing={data.pricing.cn} onClose={() => setSelected(null)} onChanged={async () => {setSelected(null); await load(); onChanged();}} onNotice={onNotice}/>}
     {recordsFor && <SpaceRecordsDialog space={recordsFor} onClose={() => setRecordsFor(null)} onNotice={onNotice}/>}
+    {pricingOpen && data && <SpacePricingDialog pricing={data.pricing} onClose={() => setPricingOpen(false)} onDone={load} onNotice={onNotice}/>}
     {invite && <Modal title={t('spaceInviteTitle')} onClose={() => setInvite(null)}>
       <div className="invite-link">
         <p>{t('spaceInviteBody', {email: invite.email})}</p>
@@ -153,7 +158,7 @@ export function SpacesPanel({onNotice, onChanged}: {onNotice: (k: string) => voi
   </>;
 }
 
-function InquiryDialog({inquiry, onClose, onChanged, onNotice}: {inquiry: SpaceInquiry; onClose: () => void; onChanged: () => Promise<void>; onNotice: (k: string) => void}) {
+function InquiryDialog({inquiry, pricing, onClose, onChanged, onNotice}: {inquiry: SpaceInquiry; pricing: SpacePrice; onClose: () => void; onChanged: () => Promise<void>; onNotice: (k: string) => void}) {
   const t = useTranslations();
   const locale = useLocale();
   const [status, setStatus] = useState(inquiry.status);
@@ -162,6 +167,8 @@ function InquiryDialog({inquiry, onClose, onChanged, onNotice}: {inquiry: SpaceI
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const canActivate = !inquiry.space_id && inquiry.market === 'cn' && (inquiry.status === 'qualified' || inquiry.status === 'won');
+  const setup = formatCurrency(locale, pricing.setup_fee_cents, pricing.currency);
+  const monthly = formatCurrency(locale, pricing.monthly_fee_cents, pricing.currency);
   async function save(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
     try {
@@ -170,7 +177,7 @@ function InquiryDialog({inquiry, onClose, onChanged, onNotice}: {inquiry: SpaceI
     } catch (e) {setError(errorKey(e)); setBusy(false);}
   }
   async function activate() {
-    if (!window.confirm(t('spaceActivateConfirm'))) return;
+    if (!window.confirm(t('spaceActivateConfirm', {setup, monthly}))) return;
     setBusy(true); setError('');
     try {
       await api(`/api/admin/space-inquiries/${inquiry.id}/activate`, {screen_limit: inquiry.screens,
@@ -201,7 +208,7 @@ function InquiryDialog({inquiry, onClose, onChanged, onNotice}: {inquiry: SpaceI
         : !canActivate ? <p className="help-text">{t('spaceActivateNeedStatus')}</p>
         : <div className="space-activation">
           <h3 className="g-sub">{t('spaceActivate')}</h3>
-          <p className="help-text">{t('spaceActivateNote')}</p>
+          <p className="help-text">{t('spaceActivateNote', {setup, monthly})}</p>
           <label className="field-label">{t('spaceActivationTerms')}<textarea rows={2} maxLength={2000} value={commercialTerms} onChange={e => setCommercialTerms(e.target.value)} placeholder={t('spaceActivationTermsPlaceholder')}/></label>
           <button type="button" className="button primary" disabled={busy} onClick={() => void activate()}>{t('spaceActivate')}</button>
         </div>}
@@ -252,5 +259,37 @@ function SpaceRecordsDialog({space, onClose, onNotice}: {space: Space; onClose: 
           <small>{row.created_by_email}</small>
         </article>)}
     </div>
+  </Modal>;
+}
+
+
+function SpacePricingDialog({pricing, onClose, onDone, onNotice}: {pricing: SpacePricing; onClose: () => void; onDone: () => Promise<void>; onNotice: (k: string) => void}) {
+  const t = useTranslations();
+  const [cnSetup, setCnSetup] = useState((pricing.cn.setup_fee_cents / 100).toFixed(2));
+  const [cnMonthly, setCnMonthly] = useState((pricing.cn.monthly_fee_cents / 100).toFixed(2));
+  const [naSetup, setNaSetup] = useState((pricing.na.setup_fee_cents / 100).toFixed(2));
+  const [naMonthly, setNaMonthly] = useState((pricing.na.monthly_fee_cents / 100).toFixed(2));
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  async function submit(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      await api('/api/admin/space-pricing', {cn_setup_fee_cents: Math.round(Number(cnSetup) * 100),
+        cn_monthly_fee_cents: Math.round(Number(cnMonthly) * 100), na_setup_fee_cents: Math.round(Number(naSetup) * 100),
+        na_monthly_fee_cents: Math.round(Number(naMonthly) * 100)}, 'PUT');
+      onNotice('spacePricingSaved'); await onDone(); onClose();
+    } catch (e) {setError(errorKey(e)); setBusy(false);}
+  }
+  return <Modal title={t('spacePricingTitle')} onClose={() => !busy && onClose()}>
+    <form className="field-grid" onSubmit={submit}>
+      <p className="dialog-copy">{t('spacePricingHint')}</p>
+      <div className="form-grid">
+        <label className="field-label">{t('spacePricingCnSetup')}<input required type="number" min={0} step={0.01} value={cnSetup} onChange={e => setCnSetup(e.target.value)}/></label>
+        <label className="field-label">{t('spacePricingCnMonthly')}<input required type="number" min={0} step={0.01} value={cnMonthly} onChange={e => setCnMonthly(e.target.value)}/></label>
+        <label className="field-label">{t('spacePricingNaSetup')}<input required type="number" min={0} step={0.01} value={naSetup} onChange={e => setNaSetup(e.target.value)}/></label>
+        <label className="field-label">{t('spacePricingNaMonthly')}<input required type="number" min={0} step={0.01} value={naMonthly} onChange={e => setNaMonthly(e.target.value)}/></label>
+      </div>
+      {error && <p className="form-error" role="alert">{t(t.has(error) ? error : 'requestError')}</p>}
+      <div className="modal-actions"><button type="button" className="button" disabled={busy} onClick={onClose}>{t('cancel')}</button><button className="button primary" disabled={busy}>{t(busy ? 'sending' : 'spacePricingSave')}</button></div>
+    </form>
   </Modal>;
 }
