@@ -16,13 +16,13 @@ export const DEFAULT_SITE: SiteDoc = {
   nav: {
     items: [{label: m('storeNav_frames'), href: '/frames'}, {label: m('storeNav_art'), href: '/art'}, {label: m('storeNav_artists'), href: '/artists'},
       {label: m('storeNav_membership'), href: '/membership'}, {label: m('storeNav_spaces'), href: '/spaces'},
-      {label: {zh: '', en: 'North America'}, href: '/en/north-america'}, {label: m('storeNav_help'), href: '/help'}],
+      {label: {zh: '北美价格测试', en: 'North America'}, href: '/en/north-america'}, {label: m('storeNav_help'), href: '/help'}],
     account: {signedOut: m('storeSignIn'), signedIn: m('storeMyFrames')},
     language: true,
   },
   footer: {
     columns: [
-      {title: m('storeFooterShop'), links: [{label: m('storeNav_frames'), href: '/frames'}, {label: m('storeNav_art'), href: '/art'}, {label: m('storeNav_spaces'), href: '/spaces'}, {label: {zh: '', en: 'North America price test'}, href: '/en/north-america'}, {label: m('storeTryScreen'), href: '/frame'}]},
+      {title: m('storeFooterShop'), links: [{label: m('storeNav_frames'), href: '/frames'}, {label: m('storeNav_art'), href: '/art'}, {label: m('storeNav_spaces'), href: '/spaces'}, {label: {zh: '北美会员价格测试', en: 'North America price test'}, href: '/en/north-america'}, {label: m('storeTryScreen'), href: '/frame'}]},
       {title: m('storeFooterHelp'), links: [{label: m('storeSetupLink'), href: '/setup'}, {label: m('helpSetupTitle'), href: '/help#setup'}, {label: m('helpFaqTitle'), href: '/help#faq'}]},
       {title: m('storeFooterArtists'), links: [{label: m('storeFooterProgramme'), href: '/artists'}, {label: m('storeFooterJoin'), href: 'console:/console?mode=artist'},
         {label: m('storeFooterConsole'), href: 'console:/console'}]},
