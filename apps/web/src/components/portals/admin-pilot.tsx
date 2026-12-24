@@ -3,7 +3,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useLocale, useTranslations} from 'next-intl';
 import {Copy, Download, MailPlus, Trash2} from 'lucide-react';
-import {api, downloadFile, errorKey, formatMoney, formatTime} from '@/lib/api';
+import {api, downloadFile, errorKey, formatCurrency, formatMoney, formatTime} from '@/lib/api';
 import {useSites} from '@/lib/site';
 import {Kpi} from '../shell/ui';
 
@@ -90,6 +90,9 @@ type Summary = {
   hardware: {trial_registrations: number; preorder_leads: number; preorder_units: number; preorder_pending_units: number; preorder_excluded_units: number};
   spaces: {active: number; onboarding: number; new_inquiries: number; paid: number};
   north_america: {total: number; month: number; year: number};
+  north_america_hardware: {leads: number; units: number; pending_units: number; qualified_units: number; excluded_units: number;
+    price_count: number; target_price_median_cents: number | null; target_price_min_cents: number | null;
+    target_price_max_cents: number | null; price_currency: string};
   ai_creators: {active: number; paid: number};
   gate4: {spaces_paid: Target; paid_homes: Target; paid_creators: Target; artists: Target; works: Target; preorder_units: Target};
 };
@@ -105,7 +108,7 @@ export function PilotSummary({onNotice}: {onNotice: (k: string) => void}) {
   }, [onNotice]);
   useEffect(() => {void load();}, [load]);
   if (!data) return <section className="team-section"><p className="muted">{t('loading')}</p></section>;
-  const {invites, homes, content, hardware, spaces, north_america, ai_creators, gate4} = data;
+  const {invites, homes, content, hardware, spaces, north_america, north_america_hardware, ai_creators, gate4} = data;
   const accepted = (row: {accepted: number; total: number}) => t('amPilotAcceptedOf', {accepted: row.accepted, total: row.total});
   return <section className="team-section">
     <div className="section-heading"><div><h2>{t('amPilotOverviewTitle')}</h2><p>{t('amPilotOverviewHint')}</p></div>
@@ -121,6 +124,7 @@ export function PilotSummary({onNotice}: {onNotice: (k: string) => void}) {
       <Kpi label={t('amPilotMetric_hardware')} value={hardware.preorder_units} sub={t('amPilotHardwareSub', {leads: hardware.preorder_leads, pending: hardware.preorder_pending_units, trials: hardware.trial_registrations})}/>
       <Kpi label={t('amPilotMetric_spaces')} value={spaces.active} sub={t('amPilotSpaceSub', {onboarding: spaces.onboarding, inquiries: spaces.new_inquiries})}/>
       <Kpi label={t('amPilotMetric_north_america')} value={north_america.total} sub={t('amPilotNorthAmericaSub', {month: north_america.month, year: north_america.year})}/>
+      <Kpi label={t('amPilotMetric_na_hardware')} value={north_america_hardware.leads} sub={t('amPilotNAHardwareSub', {units: north_america_hardware.units, price: north_america_hardware.target_price_median_cents === null ? '—' : formatCurrency(locale, north_america_hardware.target_price_median_cents, north_america_hardware.price_currency)})}/>
       <Kpi label={t('amPilotMetric_ai')} value={ai_creators.paid} sub={t('amPilotAiSub', {active: ai_creators.active})}/>
     </section>
     <section className="gate-board">

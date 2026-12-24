@@ -102,10 +102,13 @@ class TrialRequest(BaseModel):
     install_mode: Literal['', 'wall', 'desk', 'stand', 'other'] = ''
     wall_size: str = Field(default='', max_length=160)
     delivery_window: str = Field(default='', max_length=80)
+    market: Literal['cn', 'na'] = 'cn'
+    country: str = Field(default='', max_length=80)
 
 
 TRIAL_FIELDS = ('id', 'product_id', 'name', 'email', 'phone', 'city', 'note', 'ref_code', 'created_at', 'preorder',
-                'quantity', 'target_price_cents', 'target_currency', 'install_mode', 'wall_size', 'delivery_window')
+                'quantity', 'target_price_cents', 'target_currency', 'install_mode', 'wall_size', 'delivery_window',
+                'market', 'country')
 REVIEW_FIELDS = ('preorder_status', 'preorder_checked_at', 'preorder_checked_by', 'preorder_check_note')
 
 
@@ -146,17 +149,18 @@ def register_trial(req: TrialRequest, request: Request):
         wall_size = req.wall_size.strip() if preorder else ''
         delivery_window = req.delivery_window.strip() if preorder else ''
         conn.execute('''INSERT INTO store_trials(id,product_id,name,email,phone,city,note,ref_code,created_at,preorder,quantity,
-                                                   target_price_cents,target_currency,install_mode,wall_size,delivery_window)
-                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                                                   target_price_cents,target_currency,install_mode,wall_size,delivery_window,market,country)
+                        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                         ON CONFLICT(product_id,email) DO UPDATE SET
                           name=excluded.name, phone=excluded.phone, city=excluded.city, note=excluded.note,
                           ref_code=excluded.ref_code, preorder=excluded.preorder, quantity=excluded.quantity,
                           target_price_cents=excluded.target_price_cents, target_currency=excluded.target_currency,
                           install_mode=excluded.install_mode, wall_size=excluded.wall_size, delivery_window=excluded.delivery_window,
+                          market=excluded.market, country=excluded.country,
                           preorder_status='new', preorder_checked_at=NULL, preorder_checked_by=NULL, preorder_check_note='' ''',
                      ('tri_' + secrets.token_hex(10), item['id'], name, email, req.phone.strip(), req.city.strip(),
                       req.note.strip(), ref, now, int(preorder), quantity, target_price, target_currency, install_mode,
-                      wall_size, delivery_window))
+                      wall_size, delivery_window, req.market, req.country.strip()))
         row = conn.execute('SELECT * FROM store_trials WHERE product_id=? AND email=?', (item['id'], email)).fetchone()
     return trial_out(row)
 
@@ -290,13 +294,43 @@ def all_products(ctx: Ctx = Depends(platform_admin)):
     return [{**product_out(r), 'orders': r['orders']} for r in rows]
 
 
+def preorder_metrics(conn, market: str) -> dict:
+    """Willingness-to-pay summary for one market's hardware-preorder intents."""
+    rows = conn.execute("""SELECT t.email, t.quantity, t.preorder_status, t.target_price_cents, t.target_currency, t.product_id,
+                               p.name_en, p.name_zh
+                        FROM store_trials t LEFT JOIN store_products p ON p.id=t.product_id
+                        WHERE t.preorder=1 AND t.market=?""", (market,)).fetchall()
+    prices = sorted(int(row['target_price_cents']) for row in rows
+                    if row['target_price_cents'] is not None and row['target_currency'] == 'USD')
+    def units(status: str) -> int:
+        return sum(int(row['quantity'] or 0) for row in rows if row['preorder_status'] == status)
+    median = None
+    if prices:
+        middle = len(prices) // 2
+        median = prices[middle] if len(prices) % 2 else (prices[middle - 1] + prices[middle]) / 2
+    products = {}
+    for row in rows:
+        item = products.setdefault(row['product_id'], {'product_id': row['product_id'], 'name_en': row['name_en'] or '',
+                                                         'name_zh': row['name_zh'] or '', 'leads': set(), 'units': 0})
+        item['leads'].add(row['email'])
+        item['units'] += int(row['quantity'] or 0)
+    product_mix = [{'product_id': item['product_id'], 'name_en': item['name_en'], 'name_zh': item['name_zh'],
+                    'leads': len(item['leads']), 'units': item['units']}
+                   for item in sorted(products.values(), key=lambda item: (-item['units'], -len(item['leads']), item['product_id']))]
+    return {'leads': len({row['email'] for row in rows}), 'units': sum(int(row['quantity'] or 0) for row in rows),
+            'pending_units': units('new'), 'qualified_units': units('qualified'), 'excluded_units': units('excluded'),
+            'price_count': len(prices), 'target_price_median_cents': median,
+            'target_price_min_cents': prices[0] if prices else None, 'target_price_max_cents': prices[-1] if prices else None,
+            'price_currency': 'USD', 'product_mix': product_mix}
+
+
 TRIAL_SQL = '''SELECT t.*, p.name_zh AS product_name_zh, p.name_en AS product_name_en
                FROM store_trials t JOIN store_products p ON p.id=t.product_id'''
 
 
 @admin.get('/trials')
 def trials(q: str = '', preorder: Optional[bool] = None, preorder_status: Optional[Literal['new', 'qualified', 'excluded']] = None,
-           limit: int = 200, offset: int = 0, ctx: Ctx = Depends(platform_admin)):
+           market: Optional[Literal['cn', 'na']] = None, limit: int = 200, offset: int = 0, ctx: Ctx = Depends(platform_admin)):
     """People who asked to try a concept prototype, newest first; optionally only future-purchase intents."""
     limit, offset = max(1, min(limit, 500)), max(0, offset)
     where, params = ' WHERE 1=1', []
@@ -311,6 +345,9 @@ def trials(q: str = '', preorder: Optional[bool] = None, preorder_status: Option
     if preorder_status is not None:
         where += " AND t.preorder=1 AND t.preorder_status=?"
         params.append(preorder_status)
+    if market is not None:
+        where += ' AND t.market=?'
+        params.append(market)
     with core.db() as conn:
         total = conn.execute('SELECT COUNT(*) FROM store_trials t JOIN store_products p ON p.id=t.product_id' + where, params).fetchone()[0]
         rows = conn.execute(f'{TRIAL_SQL}{where} ORDER BY t.created_at DESC LIMIT ? OFFSET ?', (*params, limit, offset)).fetchall()
@@ -319,7 +356,8 @@ def trials(q: str = '', preorder: Optional[bool] = None, preorder_status: Option
 
 @admin.get('/trials.csv')
 def trials_csv(q: str = '', preorder: Optional[bool] = None,
-               preorder_status: Optional[Literal['new', 'qualified', 'excluded']] = None, ctx: Ctx = Depends(platform_admin)):
+               preorder_status: Optional[Literal['new', 'qualified', 'excluded']] = None,
+               market: Optional[Literal['cn', 'na']] = None, ctx: Ctx = Depends(platform_admin)):
     where, params = ' WHERE 1=1', []
     if q.strip():
         like = f'%{q.strip().lower()}%'
@@ -332,13 +370,16 @@ def trials_csv(q: str = '', preorder: Optional[bool] = None,
     if preorder_status is not None:
         where += " AND t.preorder=1 AND t.preorder_status=?"
         params.append(preorder_status)
+    if market is not None:
+        where += ' AND t.market=?'
+        params.append(market)
     with core.db() as conn:
         rows = conn.execute(f'{TRIAL_SQL}{where} ORDER BY t.created_at DESC', params).fetchall()
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(['id', 'created', 'product', 'name', 'email', 'phone', 'city', 'note', 'campaign', 'preorder', 'quantity',
                      'target_price', 'target_currency', 'install_mode', 'wall_size', 'delivery_window', 'preorder_status',
-                     'preorder_checked_at', 'preorder_check_note'])
+                     'preorder_checked_at', 'preorder_check_note', 'market', 'country'])
     for row in rows:
         writer.writerow([row['id'], time.strftime('%Y-%m-%d %H:%M', time.localtime(row['created_at'])), row['product_name_zh'],
                          row['name'], row['email'], row['phone'], row['city'], row['note'], row['ref_code'], row['preorder'],
@@ -346,7 +387,7 @@ def trials_csv(q: str = '', preorder: Optional[bool] = None,
                          row['target_currency'], row['install_mode'], row['wall_size'], row['delivery_window'],
                          row['preorder_status'],
                          time.strftime('%Y-%m-%d %H:%M', time.localtime(row['preorder_checked_at'])) if row['preorder_checked_at'] else '',
-                         row['preorder_check_note']])
+                         row['preorder_check_note'], row['market'], row['country']])
     platform_record(ctx, 'store.trials_exported', 'all', {'rows': len(rows)})
     return Response('﻿' + out.getvalue(), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': 'attachment; filename="artframe-trials.csv"'})

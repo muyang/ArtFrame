@@ -4029,6 +4029,12 @@
             "title": "City",
             "type": "string"
           },
+          "country": {
+            "default": "",
+            "maxLength": 80,
+            "title": "Country",
+            "type": "string"
+          },
           "delivery_window": {
             "default": "",
             "maxLength": 80,
@@ -4051,6 +4057,15 @@
               "other"
             ],
             "title": "Install Mode",
+            "type": "string"
+          },
+          "market": {
+            "default": "cn",
+            "enum": [
+              "cn",
+              "na"
+            ],
+            "title": "Market",
             "type": "string"
           },
           "name": {
@@ -9585,6 +9600,26 @@
           },
           {
             "in": "query",
+            "name": "market",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "cn",
+                    "na"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Market"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -9679,6 +9714,26 @@
                 }
               ],
               "title": "Preorder Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "market",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "cn",
+                    "na"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Market"
             }
           }
         ],

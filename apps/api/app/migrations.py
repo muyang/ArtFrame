@@ -1141,6 +1141,14 @@ def m034_agreement_draft(conn) -> None:
                      (TITLE_ZH, TITLE_EN, BODY_ZH, BODY_EN, time.time()))
 
 
+
+def m035_trial_market(conn) -> None:
+    """Mark hardware price/preorder intents by market; existing rows are China by default."""
+    add_column(conn, 'store_trials', 'market', "TEXT NOT NULL DEFAULT 'cn'")
+    add_column(conn, 'store_trials', 'country', "TEXT NOT NULL DEFAULT ''")
+    conn.execute('CREATE INDEX IF NOT EXISTS store_trials_market ON store_trials(market, preorder)')
+
+
 MIGRATIONS = [
     (1, 'baseline', m001_baseline),
     (2, 'accounts_and_tenancy', m002_accounts_and_tenancy),
@@ -1176,6 +1184,7 @@ MIGRATIONS = [
     (32, 'space_records', m032_space_records),
     (33, 'ai_packs', m033_ai_packs),
     (34, 'agreement_draft', m034_agreement_draft),
+    (35, 'trial_market', m035_trial_market),
 ]
 
 

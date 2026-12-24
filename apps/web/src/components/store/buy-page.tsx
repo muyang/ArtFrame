@@ -31,6 +31,7 @@ export default function BuyPage() {
   const [preorder, setPreorder] = useState(false), [trialQuantity, setTrialQuantity] = useState('1'), [targetPrice, setTargetPrice] = useState('');
   const [targetCurrency, setTargetCurrency] = useState<'CNY' | 'USD'>(locale === 'zh' ? 'CNY' : 'USD');
   const [installMode, setInstallMode] = useState('wall'), [wallSize, setWallSize] = useState(''), [deliveryWindow, setDeliveryWindow] = useState('');
+  const [country, setCountry] = useState(locale === 'zh' ? 'CN' : 'US');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [placed, setPlaced] = useState<Order | null>(null);
   const [trialDone, setTrialDone] = useState<{name: string; email: string; preorder: boolean} | null>(null);
@@ -64,6 +65,7 @@ export default function BuyPage() {
     setBusy(true); setError('');
     try {
       await api('/api/store/trials', {product_id: product.id, name: name.trim(), email: email.trim(), phone: phone.trim(), city: city.trim(), note: note.trim(),
+        market: locale === 'zh' ? 'cn' : 'na', country: preorder ? (locale === 'zh' ? 'CN' : country) : '',
         preorder, ...(preorder ? {quantity: Number(trialQuantity), target_price_cents: Math.round(Number(targetPrice) * 100), target_currency: targetCurrency,
           install_mode: installMode, wall_size: wallSize.trim(), delivery_window: deliveryWindow.trim()} : {})});
       setTrialDone({name: name.trim(), email: email.trim(), preorder});
@@ -141,6 +143,7 @@ export default function BuyPage() {
                 <label className="field-label">{t('trialTargetPrice')}<input required type="number" min={1} step={1} value={targetPrice} onChange={e => setTargetPrice(e.target.value)}/></label>
                 <label className="field-label">{t('trialCurrency')}<select value={targetCurrency} onChange={e => setTargetCurrency(e.target.value as 'CNY' | 'USD')}><option value="CNY">CNY</option><option value="USD">USD</option></select></label>
                 <label className="field-label">{t('trialInstallMode')}<select value={installMode} onChange={e => setInstallMode(e.target.value)}><option value="wall">{t('trialInstall_wall')}</option><option value="desk">{t('trialInstall_desk')}</option><option value="stand">{t('trialInstall_stand')}</option><option value="other">{t('trialInstall_other')}</option></select></label>
+                {locale !== 'zh' && <label className="field-label">{t('naCountry')}<select value={country} onChange={e => setCountry(e.target.value)}><option value="US">{t('naCountry_US')}</option><option value="CA">{t('naCountry_CA')}</option><option value="MX">{t('naCountry_MX')}</option><option value="other">{t('naCountry_other')}</option></select></label>}
                 <label className="field-label trial-preorder-wide">{t('trialWallSize')}<input maxLength={160} value={wallSize} onChange={e => setWallSize(e.target.value)} placeholder={t('trialWallSizePlaceholder')}/></label>
                 <label className="field-label trial-preorder-wide">{t('trialDeliveryWindow')}<input maxLength={80} value={deliveryWindow} onChange={e => setDeliveryWindow(e.target.value)} placeholder={t('trialDeliveryWindowPlaceholder')}/></label>
               </div>

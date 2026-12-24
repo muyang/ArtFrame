@@ -10,7 +10,11 @@ type Interest = {id: string; name: string; email: string; city: string; country:
   monthly_price_cents: number; annual_price_cents: number; currency: string; price_version: string; ref_code: string;
   source: string; consent_at: number; created_at: number};
 type Pricing = {currency: string; monthly_cents: number; annual_cents: number; price_version: string};
-type Listing = {items: Interest[]; counts: {total: number; month: number; year: number}; total: number; pricing: Pricing};
+type Hardware = {leads: number; units: number; pending_units: number; qualified_units: number; excluded_units: number;
+  price_count: number; target_price_median_cents: number | null; target_price_min_cents: number | null;
+  target_price_max_cents: number | null; price_currency: string;
+  product_mix: {product_id: string; name_en: string; name_zh: string; leads: number; units: number}[]};
+type Listing = {items: Interest[]; counts: {total: number; month: number; year: number}; total: number; pricing: Pricing; hardware: Hardware};
 
 export function NorthAmericaPanel({onNotice}: {onNotice: (k: string) => void}) {
   const t = useTranslations();
@@ -34,6 +38,18 @@ export function NorthAmericaPanel({onNotice}: {onNotice: (k: string) => void}) {
       <Kpi label={t('naInterestTotal')} value={data.counts.total}/>
       <Kpi label={t('naInterestMonthly')} value={data.counts.month}/>
       <Kpi label={t('naInterestAnnual')} value={data.counts.year}/>
+    </section>}
+    {data && <section className="team-section">
+      <div className="section-heading"><div><h2>{t('naHardwareAdminTitle')}</h2><p>{t('naHardwareAdminHint')}</p></div></div>
+      <section className="kpi-grid">
+        <Kpi label={t('naHardwareLeads')} value={data.hardware.leads}/>
+        <Kpi label={t('naHardwareUnits')} value={data.hardware.units}/>
+        <Kpi label={t('naHardwareMedian')} value={data.hardware.target_price_median_cents === null ? '—' : formatCurrency(locale, data.hardware.target_price_median_cents, data.hardware.price_currency)}
+          sub={data.hardware.target_price_median_cents === null ? t('naHardwareNoPrice') : t('naHardwareRange', {min: formatCurrency(locale, data.hardware.target_price_min_cents || 0, data.hardware.price_currency), max: formatCurrency(locale, data.hardware.target_price_max_cents || 0, data.hardware.price_currency)})}/>
+      </section>
+      {data.hardware.product_mix.length > 0 && <div className="pilot-breakdowns"><div><h3>{t('naHardwareMixTitle')}</h3>
+        {data.hardware.product_mix.map(item => <div key={item.product_id} className="pilot-row"><span>{locale === 'zh' ? item.name_zh : item.name_en}</span><strong>{t('naHardwareMixLine', {leads: item.leads, units: item.units})}</strong></div>)}
+      </div></div>}
     </section>}
     <div className="list-table" style={{'--cols': 'minmax(110px,.8fr) minmax(190px,1.4fr) minmax(130px,1fr) minmax(120px,.9fr) minmax(120px,.8fr) minmax(160px,1.2fr)'} as React.CSSProperties}>
       <div className="list-row head"><span>{t('naInterestWhen')}</span><span>{t('naInterestContact')}</span><span>{t('naInterestPlace')}</span><span>{t('naInterestPlan')}</span><span>{t('naInterestSource')}</span><span>{t('naInterestNote')}</span></div>

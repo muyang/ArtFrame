@@ -91,7 +91,10 @@ def list_na_interests(ctx: Ctx = Depends(platform_admin), plan: Optional[Literal
                 counts[row['plan']] = int(row['n'])
         counts['total'] = sum(counts[key] for key in ('month', 'year'))
         items = [interest_out(row) for row in rows]
-    return {'items': items, 'counts': counts, 'total': len(items), 'pricing': config.settings.north_america_pricing}
+        from . import store
+        hardware = store.preorder_metrics(conn, 'na')
+    return {'items': items, 'counts': counts, 'total': len(items), 'pricing': config.settings.north_america_pricing,
+            'hardware': hardware}
 
 
 @admin.get('/north-america/pricing')

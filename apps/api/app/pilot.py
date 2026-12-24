@@ -207,11 +207,14 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
         artists = count("SELECT COUNT(DISTINCT artist_user_id) FROM artworks WHERE source='artist' AND catalog_status='approved'")
         published = count("SELECT COUNT(*) FROM artworks WHERE source='artist' AND catalog_status='approved'")
         pending_works = count("SELECT COUNT(*) FROM artworks WHERE source='artist' AND catalog_status='pending'")
-        hardware = count('SELECT COUNT(DISTINCT email) FROM store_trials')
-        preorder_leads = count('SELECT COUNT(DISTINCT email) FROM store_trials WHERE preorder=1')
-        preorder_units = count("SELECT COALESCE(SUM(quantity),0) FROM store_trials WHERE preorder=1 AND preorder_status='qualified'")
-        preorder_pending_units = count("SELECT COALESCE(SUM(quantity),0) FROM store_trials WHERE preorder=1 AND preorder_status='new'")
-        preorder_excluded_units = count("SELECT COALESCE(SUM(quantity),0) FROM store_trials WHERE preorder=1 AND preorder_status='excluded'")
+        from . import store
+        hardware = count("SELECT COUNT(DISTINCT email) FROM store_trials WHERE market='cn'")
+        cn_preorders = store.preorder_metrics(conn, 'cn')
+        na_preorders = store.preorder_metrics(conn, 'na')
+        preorder_leads = cn_preorders['leads']
+        preorder_units = cn_preorders['qualified_units']
+        preorder_pending_units = cn_preorders['pending_units']
+        preorder_excluded_units = cn_preorders['excluded_units']
         spaces_active = count("SELECT COUNT(*) FROM spaces WHERE status='active'")
         spaces_onboarding = count("SELECT COUNT(*) FROM spaces WHERE status='onboarding'")
         spaces_new = count("SELECT COUNT(*) FROM space_inquiries WHERE status='new'")
@@ -251,6 +254,7 @@ def pilot_summary(ctx: Ctx = Depends(platform_admin)):
                      'preorder_pending_units': preorder_pending_units, 'preorder_excluded_units': preorder_excluded_units},
         'spaces': {'active': spaces_active, 'onboarding': spaces_onboarding, 'new_inquiries': spaces_new, 'paid': spaces_paid},
         'north_america': {'total': int(north_america['total']), 'month': int(north_america['month']), 'year': int(north_america['year'])},
+        'north_america_hardware': na_preorders,
         'ai_creators': {'active': ai_active, 'paid': ai_paid},
         'gate4': {
             'spaces_paid': {'target': 3, 'actual': spaces_paid},

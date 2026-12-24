@@ -1,6 +1,6 @@
 # Miowl 90 天计划：当前门槛状态与阻塞清单
 
-日期：2026-12-23（2026-12-24 更新：经营主体、空间/北美价格和 Stripe 密钥已可由后台配置；最新评估见 [`upgrade-progress-2026-12-24.md`](upgrade-progress-2026-12-24.md)）
+日期：2026-12-23（2026-12-24 更新：经营主体、空间/北美价格和 Stripe 密钥已可由后台配置；北美零定金会员/硬件价格测试已进入实现，见 [`north-america-discovery.md`](north-america-discovery.md)；最新评估见 [`upgrade-progress-2026-12-24.md`](upgrade-progress-2026-12-24.md)）
 本文件记录 2026-12-23 的门槛状态；其后新增的后台配置能力和评估以 `upgrade-progress-2026-12-24.md` 为准。
 工程验证：API 全量测试 `288 passed, 1 skipped`；前端 typecheck / Next build 通过；生产健康检查 200。
 

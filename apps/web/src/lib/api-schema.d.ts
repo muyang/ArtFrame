@@ -6368,6 +6368,11 @@ export interface components {
              */
             city: string;
             /**
+             * Country
+             * @default
+             */
+            country: string;
+            /**
              * Delivery Window
              * @default
              */
@@ -6380,6 +6385,12 @@ export interface components {
              * @enum {string}
              */
             install_mode: "" | "wall" | "desk" | "stand" | "other";
+            /**
+             * Market
+             * @default cn
+             * @enum {string}
+             */
+            market: "cn" | "na";
             /** Name */
             name: string;
             /**
@@ -9931,6 +9942,7 @@ export interface operations {
                 q?: string;
                 preorder?: boolean | null;
                 preorder_status?: ("new" | "qualified" | "excluded") | null;
+                market?: ("cn" | "na") | null;
                 limit?: number;
                 offset?: number;
             };
@@ -9966,6 +9978,7 @@ export interface operations {
                 q?: string;
                 preorder?: boolean | null;
                 preorder_status?: ("new" | "qualified" | "excluded") | null;
+                market?: ("cn" | "na") | null;
             };
             header?: never;
             path?: never;

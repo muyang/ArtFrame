@@ -200,7 +200,7 @@ function ProductDrawer({product, works, onClose, onSaved, onNotice}: {product: A
 type Trial = {id: string; product_id: string; product_name_zh: string; product_name_en: string; name: string; email: string; phone: string;
   city: string; note: string; ref_code: string; created_at: number; preorder: number; quantity: number; target_price_cents: number | null;
   target_currency: string; install_mode: string; wall_size: string; delivery_window: string; preorder_status: 'new' | 'qualified' | 'excluded';
-  preorder_checked_at: number | null; preorder_checked_by: string | null; preorder_check_note: string};
+  preorder_checked_at: number | null; preorder_checked_by: string | null; preorder_check_note: string; market: 'cn' | 'na'; country: string};
 type Trials = {total: number; items: Trial[]};
 
 /** Registrations of interest in a concept prototype. No order, payment or stock; admins qualify preorder intents here. */
@@ -208,16 +208,18 @@ export function TrialsPanel({onNotice}: {onNotice: (k: string) => void}) {
   const t = useTranslations();
   const locale = useLocale();
   const [query, setQuery] = useState(''), [preorderOnly, setPreorderOnly] = useState(false), [preorderStatus, setPreorderStatus] = useState('');
+  const [market, setMarket] = useState('');
   const [data, setData] = useState<Trials | null>(null), [busyId, setBusyId] = useState('');
   const q = useDebounced(query);
   const load = useCallback(async () => {
     const params: Record<string, string> = {q, limit: '500'};
     if (preorderOnly) params.preorder = 'true';
     if (preorderOnly && preorderStatus) params.preorder_status = preorderStatus;
+    if (market) params.market = market;
     try {setData(await api<Trials>(`/api/admin/trials?${new URLSearchParams(params)}`));} catch (e) {onNotice(errorKey(e));}
-  }, [q, preorderOnly, preorderStatus, onNotice]);
+  }, [q, preorderOnly, preorderStatus, market, onNotice]);
   useEffect(() => {void load();}, [load]);
-  const exportCsv = () => downloadFile(`/api/admin/trials.csv?${new URLSearchParams({q, ...(preorderOnly ? {preorder: 'true'} : {}), ...(preorderOnly && preorderStatus ? {preorder_status: preorderStatus} : {})})}`, 'miowl-trials.csv').catch(e => onNotice(errorKey(e)));
+  const exportCsv = () => downloadFile(`/api/admin/trials.csv?${new URLSearchParams({q, ...(preorderOnly ? {preorder: 'true'} : {}), ...(preorderOnly && preorderStatus ? {preorder_status: preorderStatus} : {}), ...(market ? {market} : {})})}`, 'miowl-trials.csv').catch(e => onNotice(errorKey(e)));
   async function review(item: Trial, status: Trial['preorder_status']) {
     setBusyId(item.id);
     try {await api(`/api/admin/trials/${item.id}/preorder`, {status, note: item.preorder_check_note || ''}, 'PATCH'); await load();}
@@ -232,6 +234,7 @@ export function TrialsPanel({onNotice}: {onNotice: (k: string) => void}) {
     <div className="toolbar">
       <label className="search-field"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('trialsSearch')} aria-label={t('trialsSearch')}/></label>
       <label className="check-row"><input type="checkbox" checked={preorderOnly} onChange={e => {setPreorderOnly(e.target.checked); if (!e.target.checked) setPreorderStatus('');}}/>{t('trialsFilterPreorder')}</label>
+      <label className="toolbar-filter"><span className="visually-hidden">{t('trialsFilterMarket')}</span><select value={market} onChange={e => setMarket(e.target.value)}><option value="">{t('market_all')}</option><option value="cn">{t('market_cn')}</option><option value="na">{t('market_na')}</option></select></label>
       {preorderOnly && <label className="toolbar-filter"><span className="visually-hidden">{t('trialsFilterPreorderStatus')}</span><select value={preorderStatus} onChange={e => setPreorderStatus(e.target.value)}><option value="">{t('trialsFilterStatusAll')}</option><option value="new">{t('preorderStatus_new')}</option><option value="qualified">{t('preorderStatus_qualified')}</option><option value="excluded">{t('preorderStatus_excluded')}</option></select></label>}
       {data && <p className="muted toolbar-end">{t('trialsTotal', {count: data.total})}</p>}
     </div>
@@ -242,7 +245,7 @@ export function TrialsPanel({onNotice}: {onNotice: (k: string) => void}) {
         : data.items.map(item => <div key={item.id} className="list-row">
           <span>{formatTime(locale, item.created_at)}</span>
           <span><strong>{item.name}</strong><small>{item.email}{item.phone ? ` · ${item.phone}` : ''}</small></span>
-          <span>{item.city || '—'}</span>
+          <span>{item.city || '—'}<small>{item.market ? t(`market_${item.market}`) : ''}{item.country ? ` · ${item.country}` : ''}</small></span>
           <span>{pick(locale, item.product_name_zh, item.product_name_en)}</span>
           <span>{item.preorder ? <><strong>× {item.quantity} · {target(item)}</strong><small>{item.install_mode ? t(`trialInstall_${item.install_mode}`) : ''}{item.wall_size ? ` · ${item.wall_size}` : ''}{item.delivery_window ? ` · ${item.delivery_window}` : ''}</small></> : '—'}</span>
           <span>{item.preorder ? <select className="preorder-status" aria-label={t('trialsPreorderStatus')} disabled={busyId === item.id} value={item.preorder_status} onChange={e => void review(item, e.target.value as Trial['preorder_status'])}><option value="new">{t('preorderStatus_new')}</option><option value="qualified">{t('preorderStatus_qualified')}</option><option value="excluded">{t('preorderStatus_excluded')}</option></select> : '—'}</span>

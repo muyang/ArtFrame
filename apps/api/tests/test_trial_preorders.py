@@ -92,3 +92,23 @@ def test_a_customer_update_requires_a_fresh_review(client):
     item = client.get(f'{V1}/admin/trials').json()['items'][0]
     assert item['quantity'] == 3 and item['preorder_status'] == 'new' and item['preorder_checked_at'] is None
     assert client.get(f'{V1}/admin/pilot/summary').json()['hardware']['preorder_units'] == 0
+
+
+def test_north_america_hardware_price_test_is_separate_from_china_g4(client):
+    base = {**BASE, 'preorder': True, 'target_currency': 'USD', 'market': 'na', 'country': 'US', 'install_mode': 'wall'}
+    first = client.post(f'{V1}/store/trials', json={**base, 'email': 'na1@example.com', 'quantity': 2, 'target_price_cents': 49900})
+    second = client.post(f'{V1}/store/trials', json={**base, 'email': 'na2@example.com', 'quantity': 1, 'target_price_cents': 69900})
+    assert first.status_code == 201 and second.status_code == 201
+    assert first.json()['market'] == 'na' and first.json()['country'] == 'US'
+    summary = client.get(f'{V1}/admin/pilot/summary').json()
+    assert summary['hardware']['preorder_units'] == 0 and summary['gate4']['preorder_units']['actual'] == 0
+    na = summary['north_america_hardware']
+    assert na['leads'] == 2 and na['units'] == 3 and na['pending_units'] == 3
+    assert na['target_price_median_cents'] == 59900 and na['target_price_min_cents'] == 49900 and na['target_price_max_cents'] == 69900
+    assert na['product_mix'][0]['product_id'] == BASE['product_id'] and na['product_mix'][0]['leads'] == 2
+    listed = client.get(f'{V1}/admin/north-america/interests').json()['hardware']
+    assert listed['leads'] == 2 and listed['target_price_median_cents'] == 59900
+    assert client.get(f'{V1}/admin/trials', params={'preorder': 'true', 'market': 'na'}).json()['total'] == 2
+    assert client.get(f'{V1}/admin/trials', params={'preorder': 'true', 'market': 'cn'}).json()['total'] == 0
+    csv = client.get(f'{V1}/admin/trials.csv', params={'preorder': 'true', 'market': 'na'}).text
+    assert 'na1@example.com' in csv and 'na' in csv and 'US' in csv
