@@ -16,7 +16,7 @@ export const DEFAULT_SITE: SiteDoc = {
   nav: {
     items: [{label: m('storeNav_frames'), href: '/frames'}, {label: m('storeNav_art'), href: '/art'}, {label: m('storeNav_artists'), href: '/artists'},
       {label: m('storeNav_spaces'), href: '/spaces'},
-      {label: {zh: '北美价格测试', en: 'North America'}, href: '/en/north-america'}, {label: m('storeNav_help'), href: '/help'}],
+      {label: m('storeNav_help'), href: '/help'}],
     account: {signedOut: m('storeSignIn'), signedIn: m('storeMyFrames')},
     language: true,
   },
