@@ -234,6 +234,7 @@ export default function WebsiteEditor({onNotice}: {onNotice: (key: string) => vo
         <button type="button" className="button small" onClick={() => void load()}>{t('weReload')}</button></div>}
       {doc.published_at && <p className="we-meta muted">{t('weLastPublished', {time: formatTime(locale, doc.published_at), name: doc.published_by_name || '—'})}</p>}
       {doc.kind === 'page' && !doc.builtin && !doc.live && <p className="we-note">{t('weCustomNotLive')}</p>}
+      {doc.kind === 'page' && doc.slug === 'membership' && <p className="we-note">{t('weMembershipMoved')}</p>}
 
       {doc.kind === 'site'
         ? <SiteForm section={selected.section || 'theme'} site={current.content as SiteDoc} onChange={next => edit('site', next)} ctx={ctx}/>

@@ -1,9 +1,7 @@
-import type {Metadata} from 'next';
-import WebsitePage, {websiteMetadata} from '@/components/store/website-page';
+import {permanentRedirect} from 'next/navigation';
 
-export async function generateMetadata({params}: {params: Promise<{locale: string}>}): Promise<Metadata> {
-  return websiteMetadata('membership', (await params).locale);
+/** Membership now lives on the frames page; keep old links working. */
+export default async function Page({params}: {params: Promise<{locale: string}>}) {
+  const {locale} = await params;
+  permanentRedirect(`/${locale}/frames#membership`);
 }
-
-/** Built-in website page; its blocks are edited in the content console (Website). */
-export default function Page() {return <WebsitePage slug="membership"/>;}

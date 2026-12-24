@@ -3350,5 +3350,6 @@
   "naHardwareMixTitle": "型号需求",
   "naHardwareMixLine": "{name} · {leads} 条线索 / {units} 台",
   "amPilotMetric_na_hardware": "北美硬件价格测试",
-  "amPilotNAHardwareSub": "{units} 台 · 中位目标价 {price}"
+  "amPilotNAHardwareSub": "{units} 台 · 中位目标价 {price}",
+  "weMembershipMoved": "会员内容已并入“画框”页面；这个旧地址现在重定向到 /frames#membership。请编辑“画框”页。"
 }

@@ -87,7 +87,7 @@ export default function NorthAmericaPriceTest() {
         </article>
       </div>
       <p className="na-note">{t('naNoPayment')} {t('naTrialNote')}</p>
-      <p className="na-note"><a href={link('/membership')}>{t('naMembershipLink')}</a></p>
+      <p className="na-note"><a href={link('/frames#membership')}>{t('naMembershipLink')}</a></p>
     </section>
     <section className="na-section na-form-section" id="north-america-form">
       <div className="na-form-intro">

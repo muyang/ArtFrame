@@ -11,7 +11,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = await storeBase(seo);
   if (!base || !seo.indexing) return [];
   const at = (locale: string, slug: string) => `${base}/${locale}${pagePath(slug) === '/' ? '' : pagePath(slug)}`;
-  return Object.entries(pages).filter(([, page]) => page).map(([slug]) => ({
+  return Object.entries(pages).filter(([slug, page]) => page && slug !== 'membership').map(([slug]) => ({
     url: at('zh', slug), changeFrequency: slug === 'home' || slug === 'art' ? 'weekly' as const : 'monthly' as const, priority: slug === 'home' ? 1 : slug === 'frames' ? 0.9 : 0.6,
     alternates: {languages: {'zh-CN': at('zh', slug), en: at('en', slug)}},
   }));

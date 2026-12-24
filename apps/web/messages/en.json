@@ -3350,5 +3350,6 @@
   "naHardwareMixTitle": "Model demand",
   "naHardwareMixLine": "{name} · {leads} leads / {units} units",
   "amPilotMetric_na_hardware": "NA hardware price test",
-  "amPilotNAHardwareSub": "{units} units · median target {price}"
+  "amPilotNAHardwareSub": "{units} units · median target {price}",
+  "weMembershipMoved": "Membership content now lives on the Frames page; this old URL redirects to /frames#membership. Edit the Frames page instead."
 }

@@ -15,7 +15,7 @@ export const DEFAULT_SITE: SiteDoc = {
   brand: {name: 'Miowl', dot: true, image: '', tagline: m('storeFooterTagline')},
   nav: {
     items: [{label: m('storeNav_frames'), href: '/frames'}, {label: m('storeNav_art'), href: '/art'}, {label: m('storeNav_artists'), href: '/artists'},
-      {label: m('storeNav_membership'), href: '/membership'}, {label: m('storeNav_spaces'), href: '/spaces'},
+      {label: m('storeNav_spaces'), href: '/spaces'},
       {label: {zh: '北美价格测试', en: 'North America'}, href: '/en/north-america'}, {label: m('storeNav_help'), href: '/help'}],
     account: {signedOut: m('storeSignIn'), signedIn: m('storeMyFrames')},
     language: true,
@@ -26,7 +26,7 @@ export const DEFAULT_SITE: SiteDoc = {
       {title: m('storeFooterHelp'), links: [{label: m('storeSetupLink'), href: '/setup'}, {label: m('helpSetupTitle'), href: '/help#setup'}, {label: m('helpFaqTitle'), href: '/help#faq'}]},
       {title: m('storeFooterArtists'), links: [{label: m('storeFooterProgramme'), href: '/artists'}, {label: m('storeFooterJoin'), href: 'console:/console?mode=artist'},
         {label: m('storeFooterConsole'), href: 'console:/console'}]},
-      {title: m('storeFooterLegal'), links: [{label: m('storeNav_membership'), href: '/membership'}, {label: m('storeTerms'), href: '/terms'}, {label: m('storePrivacy'), href: '/privacy'}]},
+      {title: m('storeFooterLegal'), links: [{label: m('storeNav_membership'), href: '/frames#membership'}, {label: m('storeTerms'), href: '/terms'}, {label: m('storePrivacy'), href: '/privacy'}]},
     ],
     showEmail: true,
     note: {},
@@ -39,6 +39,21 @@ export const DEFAULT_SITE: SiteDoc = {
 const intro = (id: string, eyebrow: Key, title: Key, body?: Key): Block =>
   ({id, type: 'hero', tone: 'plain', layout: 'left', size: 'small', eyebrow: m(eyebrow), title: m(title), body: body ? m(body) : {}, buttons: [], image: ''});
 
+/** The membership explanation and its steps; shared by the old membership page and the frames page. */
+const membershipGives = (): Block => ({
+  id: 'gives', type: 'features', tone: 'soft', heading: m('memGivesTitle'), body: {}, columns: '3', items: [
+    {icon: 'Brush', title: m('memGive1Title'), body: m('memGive1Body')},
+    {icon: 'Sparkles', title: m('memGive2Title'), body: m('memGive2Body')},
+    {icon: 'Images', title: m('memGive3Title'), body: m('memGive3Body')}],
+});
+const membershipHow = (): Block => ({
+  id: 'how', type: 'steps', tone: 'plain', heading: m('memHowTitle'), body: {}, style: 'numbered', buttons: [],
+  items: ([1, 2, 3] as const).map(n => ({icon: '', title: m(`memHow${n}Title`), body: m(`memHow${n}Body`)})),
+});
+const membershipBand = (): Block => ({
+  id: 'band', type: 'cta', tone: 'dark', icon: '', heading: m('memBandTitle'), body: m('memBandBody'), buttons: [button('artGetFrame', '/frames')],
+});
+
 export const DEFAULT_PAGES: Record<string, PageDoc> = {
   home: {title: m('landingMetaTitle'), description: m('landingMetaDescription'), blocks: [{
     id: 'galaxy', type: 'galaxy', tone: 'dark', eyebrow: m('landingEyebrow'), title: m('landingTitle'), body: m('landingBody'),
@@ -49,6 +64,10 @@ export const DEFAULT_PAGES: Record<string, PageDoc> = {
   frames: {title: m('storeNav_frames'), description: m('framesBody'), blocks: [
     intro('intro', 'framesEyebrow', 'framesTitle', 'framesBody'),
     {id: 'products', type: 'products', tone: 'plain', heading: {}, body: {}, show: [], layout: 'list', showSpecs: true},
+    {id: 'membership', type: 'hero', tone: 'soft', layout: 'left', size: 'small', anchor: 'membership', eyebrow: m('memEyebrow'),
+      title: m('memTitle'), body: m('memBody'), buttons: [], image: ''},
+    membershipGives(),
+    membershipHow(),
     {id: 'steps', type: 'steps', tone: 'plain', heading: m('stepsTitle'), body: {}, style: 'cards', items: [
       {icon: 'PackageCheck', title: m('step1Title'), body: m('step1Body')}, {icon: 'Plug', title: m('step2Title'), body: m('step2Body')},
       {icon: 'Images', title: m('step3Title'), body: m('step3Body')}],
@@ -92,13 +111,9 @@ export const DEFAULT_PAGES: Record<string, PageDoc> = {
   membership: {title: m('storeNav_membership'), description: m('memBody'), blocks: [
     {id: 'intro', type: 'hero', tone: 'plain', layout: 'left', size: 'medium', eyebrow: m('memEyebrow'), title: m('memTitle'), body: m('memBody'),
       buttons: [button('landingShop', '/frames'), button('storeSetupLink', '/setup', 'secondary')], image: ''},
-    {id: 'gives', type: 'features', tone: 'soft', heading: m('memGivesTitle'), body: {}, columns: '3', items: [
-      {icon: 'Brush', title: m('memGive1Title'), body: m('memGive1Body')},
-      {icon: 'Sparkles', title: m('memGive2Title'), body: m('memGive2Body')},
-      {icon: 'Images', title: m('memGive3Title'), body: m('memGive3Body')}]},
-    {id: 'how', type: 'steps', tone: 'plain', heading: m('memHowTitle'), body: {}, style: 'numbered', buttons: [],
-      items: ([1, 2, 3] as const).map(n => ({icon: '', title: m(`memHow${n}Title`), body: m(`memHow${n}Body`)}))},
-    {id: 'band', type: 'cta', tone: 'dark', icon: '', heading: m('memBandTitle'), body: m('memBandBody'), buttons: [button('artGetFrame', '/frames')]},
+    membershipGives(),
+    membershipHow(),
+    membershipBand(),
   ]},
   terms: {title: m('termsTitle'), description: m('termsIntro'), blocks: [
     intro('intro', 'storeFooterLegal', 'termsTitle', 'termsIntro'),

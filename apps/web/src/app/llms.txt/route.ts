@@ -21,7 +21,7 @@ export async function GET(request: Request) {
       ? `- ${p.name_en} / ${p.name_zh}: concept prototype, not on sale; trial registration only. ${p.summary_en} ${p.summary_zh}`
       : `- ${p.name_en} / ${p.name_zh}: CNY ${(p.price_cents / 100).toFixed(2)}. ${p.summary_en} ${p.summary_zh}`), '');
   lines.push('## Pages', '');
-  for (const [slug, page] of Object.entries(pages)) if (page) {
+  for (const [slug, page] of Object.entries(pages)) if (page && slug !== 'membership') {
     const path = pagePath(slug) === '/' ? '' : pagePath(slug);
     lines.push(`- [${tx(page.title, 'en') || slug}](${base}/en${path}): ${tx(page.description, 'en')}`, `- [${tx(page.title, 'zh') || slug}](${base}/zh${path}): ${tx(page.description, 'zh')}`);
   }
